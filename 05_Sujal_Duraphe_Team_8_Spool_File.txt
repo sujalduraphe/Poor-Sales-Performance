@@ -1,0 +1,2726 @@
+SQL> 
+SQL> COLUMN Salesman_Name      FORMAT A15
+SQL> COLUMN Territory_Name     FORMAT A12
+SQL> COLUMN Region             FORMAT A8
+SQL> COLUMN Conducted_By       FORMAT A22
+SQL> COLUMN Research_Type      FORMAT A10
+SQL> COLUMN Method             FORMAT A15
+SQL> COLUMN Reason             FORMAT A45
+SQL> COLUMN Program_Name       FORMAT A18
+SQL> COLUMN Approved_By        FORMAT A12
+SQL> COLUMN Status             FORMAT A16
+SQL> COLUMN Table_Name         FORMAT A25
+SQL> COLUMN Constraint_Name    FORMAT A20
+SQL> COLUMN Object_Name        FORMAT A25
+SQL> COLUMN Object_Type        FORMAT A14
+SQL> COLUMN Synonym_Name       FORMAT A20
+SQL> COLUMN Index_Name         FORMAT A18
+SQL> COLUMN Sequence_Name      FORMAT A15
+SQL> COLUMN View_Name          FORMAT A15
+SQL> COLUMN Trigger_Name       FORMAT A24
+SQL> COLUMN Achievement_Status FORMAT A28
+SQL> COLUMN Salesman_Details   FORMAT A22
+SQL> 
+SQL> -- Module 00 - PROJECT USER AND PRIVILEGES (DCL)
+SQL> 
+SQL> SHOW USER
+USER is "SYS"
+SQL> 
+SQL> ALTER SESSION SET CONTAINER = &pdb_name;
+
+Session altered.
+
+SQL> SHOW CON_NAME
+
+CON_NAME
+------------------------------
+FREEPDB1
+SQL> 
+SQL> DROP USER IF EXISTS PESTOMJI CASCADE;
+
+User dropped.
+
+SQL> 
+SQL> CREATE USER PESTOMJI IDENTIFIED BY pestomji;
+
+User created.
+
+SQL> 
+SQL> GRANT CREATE SESSION,
+  2        CREATE TABLE,
+  3        CREATE VIEW,
+  4        CREATE SEQUENCE,
+  5        CREATE PROCEDURE,
+  6        CREATE TRIGGER,
+  7        CREATE SYNONYM,
+  8        UNLIMITED TABLESPACE
+  9  TO PESTOMJI;
+
+Grant succeeded.
+
+SQL> 
+SQL> GRANT CREATE TYPE TO PESTOMJI;
+
+Grant succeeded.
+
+SQL> REVOKE CREATE TYPE FROM PESTOMJI;
+
+Revoke succeeded.
+
+SQL> 
+SQL> SELECT PRIVILEGE FROM DBA_SYS_PRIVS
+  2  WHERE GRANTEE = 'PESTOMJI'
+  3  ORDER BY PRIVILEGE;
+
+PRIVILEGE
+----------------------------------------
+CREATE PROCEDURE
+CREATE SEQUENCE
+CREATE SESSION
+CREATE SYNONYM
+CREATE TABLE
+CREATE TRIGGER
+CREATE VIEW
+UNLIMITED TABLESPACE
+
+8 rows selected.
+
+SQL> 
+SQL> CONNECT PESTOMJI/pestomji@&pdb_conn
+Connected.
+SQL> SET SERVEROUTPUT ON
+SQL> SHOW USER
+USER is "PESTOMJI"
+SQL> @database/01_tables.sql
+SQL> -- Module 01 - TABLES AND CONSTRAINTS (DDL)
+SQL> 
+SQL> CREATE TABLE FINANCIAL_YEAR (
+  2      FY_ID               VARCHAR2(7),
+  3      Start_Date          DATE NOT NULL,
+  4      End_Date            DATE NOT NULL,
+  5      Industry_Growth_Pct NUMBER(5,2),
+  6      CONSTRAINT PK_FY PRIMARY KEY (FY_ID),
+  7      CONSTRAINT CK_FY_DATES CHECK (End_Date > Start_Date)
+  8  );
+
+Table created.
+
+SQL> 
+SQL> CREATE TABLE SALESMAN (
+  2      Salesman_ID   CHAR(4),
+  3      Salesman_Name VARCHAR2(50) NOT NULL,
+  4      Join_Date     DATE,
+  5      Status        VARCHAR2(10) DEFAULT 'Active',
+  6      CONSTRAINT PK_SALESMAN PRIMARY KEY (Salesman_ID),
+  7      CONSTRAINT CK_SALESMAN_STATUS CHECK (Status IN ('Active', 'Inactive'))
+  8  );
+
+Table created.
+
+SQL> 
+SQL> CREATE TABLE TERRITORY (
+  2      Territory_ID   CHAR(4),
+  3      Territory_Name VARCHAR2(40) NOT NULL,
+  4      Region         VARCHAR2(30),
+  5      CONSTRAINT PK_TERRITORY PRIMARY KEY (Territory_ID),
+  6      CONSTRAINT UQ_TERRITORY_NAME UNIQUE (Territory_Name)
+  7  );
+
+Table created.
+
+SQL> 
+SQL> CREATE TABLE TERRITORY_ASSIGNMENT (
+  2      Assignment_ID NUMBER(6),
+  3      Salesman_ID   CHAR(4) NOT NULL,
+  4      Territory_ID  CHAR(4) NOT NULL,
+  5      Start_Date    DATE NOT NULL,
+  6      End_Date      DATE,
+  7      CONSTRAINT PK_ASSIGNMENT PRIMARY KEY (Assignment_ID),
+  8      CONSTRAINT FK_TA_SALESMAN FOREIGN KEY (Salesman_ID)
+  9          REFERENCES SALESMAN (Salesman_ID),
+ 10      CONSTRAINT FK_TA_TERRITORY FOREIGN KEY (Territory_ID)
+ 11          REFERENCES TERRITORY (Territory_ID),
+ 12      CONSTRAINT CK_TA_DATES CHECK (End_Date >= Start_Date)
+ 13  );
+
+Table created.
+
+SQL> 
+SQL> CREATE TABLE RESEARCH_STUDY (
+  2      Study_ID      NUMBER(6),
+  3      FY_ID         VARCHAR2(7) NOT NULL,
+  4      Conducted_By  VARCHAR2(60),
+  5      Research_Type VARCHAR2(10),
+  6      Method        VARCHAR2(100),
+  7      Study_Date    DATE NOT NULL,
+  8      CONSTRAINT PK_STUDY PRIMARY KEY (Study_ID),
+  9      CONSTRAINT FK_STUDY_FY FOREIGN KEY (FY_ID)
+ 10          REFERENCES FINANCIAL_YEAR (FY_ID),
+ 11      CONSTRAINT UQ_STUDY_FY UNIQUE (FY_ID)
+ 12  );
+
+Table created.
+
+SQL> 
+SQL> CREATE TABLE TERRITORY_POTENTIAL (
+  2      Study_ID            NUMBER(6),
+  3      Territory_ID        CHAR(4),
+  4      Projected_Potential NUMBER(12,2) NOT NULL,
+  5      No_of_Pharmacies    NUMBER(5),
+  6      Population          NUMBER(10),
+  7      CONSTRAINT PK_POTENTIAL PRIMARY KEY (Study_ID, Territory_ID),
+  8      CONSTRAINT FK_POT_STUDY FOREIGN KEY (Study_ID)
+  9          REFERENCES RESEARCH_STUDY (Study_ID),
+ 10      CONSTRAINT FK_POT_TERRITORY FOREIGN KEY (Territory_ID)
+ 11          REFERENCES TERRITORY (Territory_ID),
+ 12      CONSTRAINT CK_POT_VALUE CHECK (Projected_Potential >= 0),
+ 13      CONSTRAINT CK_POT_PHARMACIES CHECK (No_of_Pharmacies >= 0),
+ 14      CONSTRAINT CK_POT_POPULATION CHECK (Population >= 0)
+ 15  );
+
+Table created.
+
+SQL> 
+SQL> CREATE TABLE SALES_TARGET (
+  2      Target_ID     NUMBER(8),
+  3      Salesman_ID   CHAR(4) NOT NULL,
+  4      Territory_ID  CHAR(4) NOT NULL,
+  5      FY_ID         VARCHAR2(7) NOT NULL,
+  6      Target_Amount NUMBER(12,2) NOT NULL,
+  7      Actual_Sales  NUMBER(12,2),
+  8      CONSTRAINT PK_SALES_TARGET PRIMARY KEY (Target_ID),
+  9      CONSTRAINT FK_ST_SALESMAN FOREIGN KEY (Salesman_ID)
+ 10          REFERENCES SALESMAN (Salesman_ID),
+ 11      CONSTRAINT FK_ST_TERRITORY FOREIGN KEY (Territory_ID)
+ 12          REFERENCES TERRITORY (Territory_ID),
+ 13      CONSTRAINT FK_ST_FY FOREIGN KEY (FY_ID)
+ 14          REFERENCES FINANCIAL_YEAR (FY_ID),
+ 15      CONSTRAINT UQ_ST_SM_TERR_FY UNIQUE (Salesman_ID, Territory_ID, FY_ID),
+ 16      CONSTRAINT CK_ST_TARGET CHECK (Target_Amount >= 0),
+ 17      CONSTRAINT CK_ST_ACTUAL CHECK (Actual_Sales >= 0)
+ 18  );
+
+Table created.
+
+SQL> 
+SQL> CREATE TABLE TARGET_REVISION (
+  2      Revision_ID   NUMBER(8),
+  3      Target_ID     NUMBER(8) NOT NULL,
+  4      Old_Target    NUMBER(12,2) NOT NULL,
+  5      New_Target    NUMBER(12,2) NOT NULL,
+  6      Revision_Date DATE DEFAULT SYSDATE,
+  7      Reason        VARCHAR2(200),
+  8      Approved_By   VARCHAR2(50),
+  9      CONSTRAINT PK_REVISION PRIMARY KEY (Revision_ID),
+ 10      CONSTRAINT FK_REV_TARGET FOREIGN KEY (Target_ID)
+ 11          REFERENCES SALES_TARGET (Target_ID),
+ 12      CONSTRAINT CK_REV_OLD CHECK (Old_Target >= 0),
+ 13      CONSTRAINT CK_REV_NEW CHECK (New_Target >= 0)
+ 14  );
+
+Table created.
+
+SQL> 
+SQL> CREATE TABLE TRAINING_RECOMMENDATION (
+  2      Training_ID  NUMBER(6),
+  3      Salesman_ID  CHAR(4) NOT NULL,
+  4      FY_ID        VARCHAR2(7) NOT NULL,
+  5      Reason       VARCHAR2(200),
+  6      Program_Name VARCHAR2(60),
+  7      Status       VARCHAR2(12) DEFAULT 'Pending',
+  8      CONSTRAINT PK_TRAINING PRIMARY KEY (Training_ID),
+  9      CONSTRAINT FK_TR_SALESMAN FOREIGN KEY (Salesman_ID)
+ 10          REFERENCES SALESMAN (Salesman_ID),
+ 11      CONSTRAINT FK_TR_FY FOREIGN KEY (FY_ID)
+ 12          REFERENCES FINANCIAL_YEAR (FY_ID),
+ 13      CONSTRAINT UQ_TR_SM_FY UNIQUE (Salesman_ID, FY_ID),
+ 14      CONSTRAINT CK_TR_STATUS CHECK (Status IN ('Pending', 'Scheduled', 'Completed'))
+ 15  );
+
+Table created.
+
+SQL> 
+SQL> SELECT TABLE_NAME FROM USER_TABLES ORDER BY TABLE_NAME;
+
+TABLE_NAME
+-------------------------
+FINANCIAL_YEAR
+RESEARCH_STUDY
+SALESMAN
+SALES_TARGET
+TARGET_REVISION
+TERRITORY
+TERRITORY_ASSIGNMENT
+TERRITORY_POTENTIAL
+TRAINING_RECOMMENDATION
+
+9 rows selected.
+
+SQL> 
+SQL> DESC FINANCIAL_YEAR
+ Name                                                                                                              Null?    Type
+ ----------------------------------------------------------------------------------------------------------------- -------- ----------------------------------------------------------------------------
+ FY_ID                                                                                                             NOT NULL VARCHAR2(7)
+ START_DATE                                                                                                        NOT NULL DATE
+ END_DATE                                                                                                          NOT NULL DATE
+ INDUSTRY_GROWTH_PCT                                                                                                        NUMBER(5,2)
+
+SQL> DESC SALESMAN
+ Name                                                                                                              Null?    Type
+ ----------------------------------------------------------------------------------------------------------------- -------- ----------------------------------------------------------------------------
+ SALESMAN_ID                                                                                                       NOT NULL CHAR(4)
+ SALESMAN_NAME                                                                                                     NOT NULL VARCHAR2(50)
+ JOIN_DATE                                                                                                                  DATE
+ STATUS                                                                                                                     VARCHAR2(10)
+
+SQL> DESC TERRITORY
+ Name                                                                                                              Null?    Type
+ ----------------------------------------------------------------------------------------------------------------- -------- ----------------------------------------------------------------------------
+ TERRITORY_ID                                                                                                      NOT NULL CHAR(4)
+ TERRITORY_NAME                                                                                                    NOT NULL VARCHAR2(40)
+ REGION                                                                                                                     VARCHAR2(30)
+
+SQL> DESC TERRITORY_ASSIGNMENT
+ Name                                                                                                              Null?    Type
+ ----------------------------------------------------------------------------------------------------------------- -------- ----------------------------------------------------------------------------
+ ASSIGNMENT_ID                                                                                                     NOT NULL NUMBER(6)
+ SALESMAN_ID                                                                                                       NOT NULL CHAR(4)
+ TERRITORY_ID                                                                                                      NOT NULL CHAR(4)
+ START_DATE                                                                                                        NOT NULL DATE
+ END_DATE                                                                                                                   DATE
+
+SQL> DESC RESEARCH_STUDY
+ Name                                                                                                              Null?    Type
+ ----------------------------------------------------------------------------------------------------------------- -------- ----------------------------------------------------------------------------
+ STUDY_ID                                                                                                          NOT NULL NUMBER(6)
+ FY_ID                                                                                                             NOT NULL VARCHAR2(7)
+ CONDUCTED_BY                                                                                                               VARCHAR2(60)
+ RESEARCH_TYPE                                                                                                              VARCHAR2(10)
+ METHOD                                                                                                                     VARCHAR2(100)
+ STUDY_DATE                                                                                                        NOT NULL DATE
+
+SQL> DESC TERRITORY_POTENTIAL
+ Name                                                                                                              Null?    Type
+ ----------------------------------------------------------------------------------------------------------------- -------- ----------------------------------------------------------------------------
+ STUDY_ID                                                                                                          NOT NULL NUMBER(6)
+ TERRITORY_ID                                                                                                      NOT NULL CHAR(4)
+ PROJECTED_POTENTIAL                                                                                               NOT NULL NUMBER(12,2)
+ NO_OF_PHARMACIES                                                                                                           NUMBER(5)
+ POPULATION                                                                                                                 NUMBER(10)
+
+SQL> DESC SALES_TARGET
+ Name                                                                                                              Null?    Type
+ ----------------------------------------------------------------------------------------------------------------- -------- ----------------------------------------------------------------------------
+ TARGET_ID                                                                                                         NOT NULL NUMBER(8)
+ SALESMAN_ID                                                                                                       NOT NULL CHAR(4)
+ TERRITORY_ID                                                                                                      NOT NULL CHAR(4)
+ FY_ID                                                                                                             NOT NULL VARCHAR2(7)
+ TARGET_AMOUNT                                                                                                     NOT NULL NUMBER(12,2)
+ ACTUAL_SALES                                                                                                               NUMBER(12,2)
+
+SQL> DESC TARGET_REVISION
+ Name                                                                                                              Null?    Type
+ ----------------------------------------------------------------------------------------------------------------- -------- ----------------------------------------------------------------------------
+ REVISION_ID                                                                                                       NOT NULL NUMBER(8)
+ TARGET_ID                                                                                                         NOT NULL NUMBER(8)
+ OLD_TARGET                                                                                                        NOT NULL NUMBER(12,2)
+ NEW_TARGET                                                                                                        NOT NULL NUMBER(12,2)
+ REVISION_DATE                                                                                                              DATE
+ REASON                                                                                                                     VARCHAR2(200)
+ APPROVED_BY                                                                                                                VARCHAR2(50)
+
+SQL> DESC TRAINING_RECOMMENDATION
+ Name                                                                                                              Null?    Type
+ ----------------------------------------------------------------------------------------------------------------- -------- ----------------------------------------------------------------------------
+ TRAINING_ID                                                                                                       NOT NULL NUMBER(6)
+ SALESMAN_ID                                                                                                       NOT NULL CHAR(4)
+ FY_ID                                                                                                             NOT NULL VARCHAR2(7)
+ REASON                                                                                                                     VARCHAR2(200)
+ PROGRAM_NAME                                                                                                               VARCHAR2(60)
+ STATUS                                                                                                                     VARCHAR2(12)
+
+SQL> 
+SQL> SELECT TABLE_NAME, CONSTRAINT_NAME, CONSTRAINT_TYPE, STATUS
+  2  FROM USER_CONSTRAINTS
+  3  WHERE CONSTRAINT_NAME NOT LIKE 'SYS%'
+  4  ORDER BY TABLE_NAME, CONSTRAINT_TYPE, CONSTRAINT_NAME;
+
+TABLE_NAME                CONSTRAINT_NAME      C STATUS
+------------------------- -------------------- - ----------------
+FINANCIAL_YEAR            CK_FY_DATES          C ENABLED
+FINANCIAL_YEAR            PK_FY                P ENABLED
+RESEARCH_STUDY            PK_STUDY             P ENABLED
+RESEARCH_STUDY            FK_STUDY_FY          R ENABLED
+RESEARCH_STUDY            UQ_STUDY_FY          U ENABLED
+SALESMAN                  CK_SALESMAN_STATUS   C ENABLED
+SALESMAN                  PK_SALESMAN          P ENABLED
+SALES_TARGET              CK_ST_ACTUAL         C ENABLED
+SALES_TARGET              CK_ST_TARGET         C ENABLED
+SALES_TARGET              PK_SALES_TARGET      P ENABLED
+SALES_TARGET              FK_ST_FY             R ENABLED
+SALES_TARGET              FK_ST_SALESMAN       R ENABLED
+SALES_TARGET              FK_ST_TERRITORY      R ENABLED
+SALES_TARGET              UQ_ST_SM_TERR_FY     U ENABLED
+TARGET_REVISION           CK_REV_NEW           C ENABLED
+TARGET_REVISION           CK_REV_OLD           C ENABLED
+TARGET_REVISION           PK_REVISION          P ENABLED
+TARGET_REVISION           FK_REV_TARGET        R ENABLED
+TERRITORY                 PK_TERRITORY         P ENABLED
+TERRITORY                 UQ_TERRITORY_NAME    U ENABLED
+TERRITORY_ASSIGNMENT      CK_TA_DATES          C ENABLED
+TERRITORY_ASSIGNMENT      PK_ASSIGNMENT        P ENABLED
+TERRITORY_ASSIGNMENT      FK_TA_SALESMAN       R ENABLED
+TERRITORY_ASSIGNMENT      FK_TA_TERRITORY      R ENABLED
+TERRITORY_POTENTIAL       CK_POT_PHARMACIES    C ENABLED
+TERRITORY_POTENTIAL       CK_POT_POPULATION    C ENABLED
+TERRITORY_POTENTIAL       CK_POT_VALUE         C ENABLED
+TERRITORY_POTENTIAL       PK_POTENTIAL         P ENABLED
+TERRITORY_POTENTIAL       FK_POT_STUDY         R ENABLED
+TERRITORY_POTENTIAL       FK_POT_TERRITORY     R ENABLED
+TRAINING_RECOMMENDATION   CK_TR_STATUS         C ENABLED
+TRAINING_RECOMMENDATION   PK_TRAINING          P ENABLED
+TRAINING_RECOMMENDATION   FK_TR_FY             R ENABLED
+TRAINING_RECOMMENDATION   FK_TR_SALESMAN       R ENABLED
+TRAINING_RECOMMENDATION   UQ_TR_SM_FY          U ENABLED
+
+35 rows selected.
+
+SQL> @database/02_sample_data.sql
+SQL> -- Module 02 - SAMPLE DATA (INSERT)
+SQL> 
+SQL> INSERT INTO FINANCIAL_YEAR VALUES ('2024-25', DATE '2024-04-01', DATE '2025-03-31', NULL);
+
+1 row created.
+
+SQL> INSERT INTO FINANCIAL_YEAR VALUES ('2025-26', DATE '2025-04-01', DATE '2026-03-31', 15);
+
+1 row created.
+
+SQL> INSERT INTO FINANCIAL_YEAR VALUES ('2026-27', DATE '2026-04-01', DATE '2027-03-31', NULL);
+
+1 row created.
+
+SQL> 
+SQL> INSERT INTO SALESMAN VALUES ('S001', 'Amit Sharma', DATE '2022-06-01', 'Active');
+
+1 row created.
+
+SQL> INSERT INTO SALESMAN VALUES ('S002', 'Rahul Patil', DATE '2022-07-15', 'Active');
+
+1 row created.
+
+SQL> INSERT INTO SALESMAN VALUES ('S003', 'Priya Shah',  DATE '2023-01-10', 'Active');
+
+1 row created.
+
+SQL> INSERT INTO SALESMAN VALUES ('S004', 'Neha Joshi',  DATE '2023-03-20', 'Active');
+
+1 row created.
+
+SQL> INSERT INTO SALESMAN VALUES ('S005', 'Rohan Mehta', DATE '2023-05-12', 'Active');
+
+1 row created.
+
+SQL> INSERT INTO SALESMAN VALUES ('S006', 'Sneha Desai', DATE '2026-04-01', 'Active');
+
+1 row created.
+
+SQL> 
+SQL> INSERT INTO TERRITORY VALUES ('T001', 'Mumbai', 'West');
+
+1 row created.
+
+SQL> INSERT INTO TERRITORY VALUES ('T002', 'Thane',  'West');
+
+1 row created.
+
+SQL> INSERT INTO TERRITORY VALUES ('T003', 'Pune',   'West');
+
+1 row created.
+
+SQL> INSERT INTO TERRITORY VALUES ('T004', 'Nashik', 'North');
+
+1 row created.
+
+SQL> INSERT INTO TERRITORY VALUES ('T005', 'Nagpur', 'East');
+
+1 row created.
+
+SQL> 
+SQL> INSERT INTO TERRITORY_ASSIGNMENT VALUES (1, 'S001', 'T001', DATE '2024-04-01', DATE '2026-03-31');
+
+1 row created.
+
+SQL> INSERT INTO TERRITORY_ASSIGNMENT VALUES (2, 'S001', 'T002', DATE '2026-04-01', NULL);
+
+1 row created.
+
+SQL> INSERT INTO TERRITORY_ASSIGNMENT VALUES (3, 'S002', 'T002', DATE '2024-04-01', NULL);
+
+1 row created.
+
+SQL> INSERT INTO TERRITORY_ASSIGNMENT VALUES (4, 'S003', 'T003', DATE '2024-04-01', NULL);
+
+1 row created.
+
+SQL> INSERT INTO TERRITORY_ASSIGNMENT VALUES (5, 'S004', 'T004', DATE '2024-04-01', NULL);
+
+1 row created.
+
+SQL> INSERT INTO TERRITORY_ASSIGNMENT VALUES (6, 'S005', 'T005', DATE '2024-04-01', NULL);
+
+1 row created.
+
+SQL> INSERT INTO TERRITORY_ASSIGNMENT VALUES (7, 'S006', 'T001', DATE '2026-04-01', NULL);
+
+1 row created.
+
+SQL> 
+SQL> INSERT INTO RESEARCH_STUDY VALUES (101, '2025-26', 'Market Research Team', 'Primary', 'Market Survey', DATE '2025-03-15');
+
+1 row created.
+
+SQL> INSERT INTO RESEARCH_STUDY VALUES (102, '2026-27', 'Market Research Team', 'Primary', 'Market Survey', DATE '2026-03-15');
+
+1 row created.
+
+SQL> 
+SQL> INSERT INTO TERRITORY_POTENTIAL VALUES (101, 'T001',  600000, 150, 500000);
+
+1 row created.
+
+SQL> INSERT INTO TERRITORY_POTENTIAL VALUES (101, 'T002',  600000, 120, 400000);
+
+1 row created.
+
+SQL> INSERT INTO TERRITORY_POTENTIAL VALUES (101, 'T003',  500000, 100, 350000);
+
+1 row created.
+
+SQL> INSERT INTO TERRITORY_POTENTIAL VALUES (101, 'T004',  500000,  80, 250000);
+
+1 row created.
+
+SQL> INSERT INTO TERRITORY_POTENTIAL VALUES (101, 'T005',  400000,  70, 200000);
+
+1 row created.
+
+SQL> INSERT INTO TERRITORY_POTENTIAL VALUES (102, 'T001',  650000, 160, 520000);
+
+1 row created.
+
+SQL> INSERT INTO TERRITORY_POTENTIAL VALUES (102, 'T002', 1000000, 130, 420000);
+
+1 row created.
+
+SQL> INSERT INTO TERRITORY_POTENTIAL VALUES (102, 'T003',  500000, 110, 370000);
+
+1 row created.
+
+SQL> INSERT INTO TERRITORY_POTENTIAL VALUES (102, 'T004',  600000,  90, 270000);
+
+1 row created.
+
+SQL> INSERT INTO TERRITORY_POTENTIAL VALUES (102, 'T005',  450000,  75, 220000);
+
+1 row created.
+
+SQL> 
+SQL> INSERT INTO SALES_TARGET VALUES ( 1, 'S001', 'T001', '2024-25', 500000, 450000);
+
+1 row created.
+
+SQL> INSERT INTO SALES_TARGET VALUES ( 2, 'S002', 'T002', '2024-25', 500000, 500000);
+
+1 row created.
+
+SQL> INSERT INTO SALES_TARGET VALUES ( 3, 'S003', 'T003', '2024-25', 500000, 400000);
+
+1 row created.
+
+SQL> INSERT INTO SALES_TARGET VALUES ( 4, 'S004', 'T004', '2024-25', 500000, 450000);
+
+1 row created.
+
+SQL> INSERT INTO SALES_TARGET VALUES ( 5, 'S005', 'T005', '2024-25', 300000, 200000);
+
+1 row created.
+
+SQL> INSERT INTO SALES_TARGET VALUES ( 6, 'S001', 'T001', '2025-26', 500000, 400000);
+
+1 row created.
+
+SQL> INSERT INTO SALES_TARGET VALUES ( 7, 'S002', 'T002', '2025-26', 500000, 550000);
+
+1 row created.
+
+SQL> INSERT INTO SALES_TARGET VALUES ( 8, 'S003', 'T003', '2025-26', 500000, 400000);
+
+1 row created.
+
+SQL> INSERT INTO SALES_TARGET VALUES ( 9, 'S004', 'T004', '2025-26', 500000, 500000);
+
+1 row created.
+
+SQL> INSERT INTO SALES_TARGET VALUES (10, 'S005', 'T005', '2025-26', 400000, 310000);
+
+1 row created.
+
+SQL> INSERT INTO SALES_TARGET VALUES (11, 'S001', 'T002', '2026-27', 600000, NULL);
+
+1 row created.
+
+SQL> INSERT INTO SALES_TARGET VALUES (12, 'S002', 'T002', '2026-27', 600000, 300000);
+
+1 row created.
+
+SQL> INSERT INTO SALES_TARGET VALUES (13, 'S003', 'T003', '2026-27', 450000, 0);
+
+1 row created.
+
+SQL> INSERT INTO SALES_TARGET VALUES (14, 'S004', 'T004', '2026-27', 600000, 250000);
+
+1 row created.
+
+SQL> INSERT INTO SALES_TARGET VALUES (15, 'S005', 'T005', '2026-27', 500000, NULL);
+
+1 row created.
+
+SQL> INSERT INTO SALES_TARGET VALUES (16, 'S006', 'T001', '2026-27', 0, 0);
+
+1 row created.
+
+SQL> 
+SQL> COMMIT;
+
+Commit complete.
+
+SQL> 
+SQL> SELECT 'FINANCIAL_YEAR' AS Table_Name, COUNT(*) AS Row_Count FROM FINANCIAL_YEAR
+  2  UNION ALL SELECT 'SALESMAN', COUNT(*) FROM SALESMAN
+  3  UNION ALL SELECT 'TERRITORY', COUNT(*) FROM TERRITORY
+  4  UNION ALL SELECT 'TERRITORY_ASSIGNMENT', COUNT(*) FROM TERRITORY_ASSIGNMENT
+  5  UNION ALL SELECT 'RESEARCH_STUDY', COUNT(*) FROM RESEARCH_STUDY
+  6  UNION ALL SELECT 'TERRITORY_POTENTIAL', COUNT(*) FROM TERRITORY_POTENTIAL
+  7  UNION ALL SELECT 'SALES_TARGET', COUNT(*) FROM SALES_TARGET
+  8  UNION ALL SELECT 'TARGET_REVISION', COUNT(*) FROM TARGET_REVISION
+  9  UNION ALL SELECT 'TRAINING_RECOMMENDATION', COUNT(*) FROM TRAINING_RECOMMENDATION;
+
+TABLE_NAME                 ROW_COUNT
+------------------------- ----------
+FINANCIAL_YEAR                     3
+SALESMAN                           6
+TERRITORY                          5
+TERRITORY_ASSIGNMENT               7
+RESEARCH_STUDY                     2
+TERRITORY_POTENTIAL               10
+SALES_TARGET                      16
+TARGET_REVISION                    0
+TRAINING_RECOMMENDATION            0
+
+9 rows selected.
+
+SQL> 
+SQL> SELECT * FROM FINANCIAL_YEAR;
+
+FY_ID   START_DAT END_DATE  INDUSTRY_GROWTH_PCT
+------- --------- --------- -------------------
+2024-25 01-APR-24 31-MAR-25 NULL
+2025-26 01-APR-25 31-MAR-26                  15
+2026-27 01-APR-26 31-MAR-27 NULL
+
+3 rows selected.
+
+SQL> SELECT * FROM SALESMAN;
+
+SALE SALESMAN_NAME   JOIN_DATE STATUS
+---- --------------- --------- ----------------
+S001 Amit Sharma     01-JUN-22 Active
+S002 Rahul Patil     15-JUL-22 Active
+S003 Priya Shah      10-JAN-23 Active
+S004 Neha Joshi      20-MAR-23 Active
+S005 Rohan Mehta     12-MAY-23 Active
+S006 Sneha Desai     01-APR-26 Active
+
+6 rows selected.
+
+SQL> SELECT * FROM TERRITORY;
+
+TERR TERRITORY_NA REGION
+---- ------------ --------
+T001 Mumbai       West
+T002 Thane        West
+T003 Pune         West
+T004 Nashik       North
+T005 Nagpur       East
+
+5 rows selected.
+
+SQL> SELECT * FROM TERRITORY_ASSIGNMENT;
+
+ASSIGNMENT_ID SALE TERR START_DAT END_DATE
+------------- ---- ---- --------- ---------
+            1 S001 T001 01-APR-24 31-MAR-26
+            2 S001 T002 01-APR-26 NULL
+            3 S002 T002 01-APR-24 NULL
+            4 S003 T003 01-APR-24 NULL
+            5 S004 T004 01-APR-24 NULL
+            6 S005 T005 01-APR-24 NULL
+            7 S006 T001 01-APR-26 NULL
+
+7 rows selected.
+
+SQL> SELECT * FROM RESEARCH_STUDY;
+
+  STUDY_ID FY_ID   CONDUCTED_BY           RESEARCH_T METHOD          STUDY_DAT
+---------- ------- ---------------------- ---------- --------------- ---------
+       101 2025-26 Market Research Team   Primary    Market Survey   15-MAR-25
+       102 2026-27 Market Research Team   Primary    Market Survey   15-MAR-26
+
+2 rows selected.
+
+SQL> SELECT * FROM TERRITORY_POTENTIAL;
+
+  STUDY_ID TERR PROJECTED_POTENTIAL NO_OF_PHARMACIES POPULATION
+---------- ---- ------------------- ---------------- ----------
+       101 T001              600000              150     500000
+       101 T002              600000              120     400000
+       101 T003              500000              100     350000
+       101 T004              500000               80     250000
+       101 T005              400000               70     200000
+       102 T001              650000              160     520000
+       102 T002             1000000              130     420000
+       102 T003              500000              110     370000
+       102 T004              600000               90     270000
+       102 T005              450000               75     220000
+
+10 rows selected.
+
+SQL> SELECT * FROM SALES_TARGET;
+
+ TARGET_ID SALE TERR FY_ID   TARGET_AMOUNT ACTUAL_SALES
+---------- ---- ---- ------- ------------- ------------
+         1 S001 T001 2024-25        500000       450000
+         2 S002 T002 2024-25        500000       500000
+         3 S003 T003 2024-25        500000       400000
+         4 S004 T004 2024-25        500000       450000
+         5 S005 T005 2024-25        300000       200000
+         6 S001 T001 2025-26        500000       400000
+         7 S002 T002 2025-26        500000       550000
+         8 S003 T003 2025-26        500000       400000
+         9 S004 T004 2025-26        500000       500000
+        10 S005 T005 2025-26        400000       310000
+        11 S001 T002 2026-27        600000 NULL
+        12 S002 T002 2026-27        600000       300000
+        13 S003 T003 2026-27        450000            0
+        14 S004 T004 2026-27        600000       250000
+        15 S005 T005 2026-27        500000 NULL
+        16 S006 T001 2026-27             0            0
+
+16 rows selected.
+
+SQL> @database/03_db_objects.sql
+SQL> -- Module 03 - DATABASE OBJECTS: SEQUENCE, VIEW, INDEX, SYNONYM
+SQL> 
+SQL> CREATE SEQUENCE REVISION_SEQ START WITH 1 INCREMENT BY 1 NOCACHE;
+
+Sequence created.
+
+SQL> CREATE SEQUENCE TRAINING_SEQ START WITH 1 INCREMENT BY 1 NOCACHE;
+
+Sequence created.
+
+SQL> 
+SQL> SELECT SEQUENCE_NAME, INCREMENT_BY, LAST_NUMBER FROM USER_SEQUENCES;
+
+SEQUENCE_NAME   INCREMENT_BY LAST_NUMBER
+--------------- ------------ -----------
+REVISION_SEQ               1           1
+TRAINING_SEQ               1           1
+
+2 rows selected.
+
+SQL> 
+SQL> CREATE OR REPLACE VIEW V_PERFORMANCE AS
+  2  SELECT S.Salesman_ID,
+  3         S.Salesman_Name,
+  4         T.Territory_Name,
+  5         A.Target_ID,
+  6         A.FY_ID,
+  7         A.Target_Amount,
+  8         A.Actual_Sales,
+  9         ROUND(A.Actual_Sales * 100 / NULLIF(A.Target_Amount, 0), 2) AS Achievement,
+ 10         A.Actual_Sales - A.Target_Amount AS Variance
+ 11  FROM SALESMAN S
+ 12  JOIN SALES_TARGET A ON S.Salesman_ID = A.Salesman_ID
+ 13  JOIN TERRITORY T    ON A.Territory_ID = T.Territory_ID;
+
+View created.
+
+SQL> 
+SQL> CREATE OR REPLACE VIEW V_TRAINING AS
+  2  SELECT S.Salesman_ID,
+  3         S.Salesman_Name,
+  4         P.Previous_Target,
+  5         P.Previous_Sales,
+  6         C.Current_Target
+  7  FROM SALESMAN S
+  8  JOIN (SELECT Salesman_ID,
+  9               SUM(Target_Amount) AS Previous_Target,
+ 10               SUM(Actual_Sales)  AS Previous_Sales
+ 11        FROM SALES_TARGET
+ 12        WHERE FY_ID = '2025-26'
+ 13        GROUP BY Salesman_ID
+ 14        HAVING COUNT(Actual_Sales) = COUNT(*)) P
+ 15    ON S.Salesman_ID = P.Salesman_ID
+ 16  JOIN (SELECT Salesman_ID,
+ 17               SUM(Target_Amount) AS Current_Target
+ 18        FROM SALES_TARGET
+ 19        WHERE FY_ID = '2026-27'
+ 20        GROUP BY Salesman_ID) C
+ 21    ON S.Salesman_ID = C.Salesman_ID
+ 22  WHERE P.Previous_Sales < P.Previous_Target
+ 23  AND   C.Current_Target > P.Previous_Target;
+
+View created.
+
+SQL> 
+SQL> CREATE INDEX IDX_TARGET_YEAR ON SALES_TARGET (FY_ID);
+
+Index created.
+
+SQL> 
+SQL> CREATE SYNONYM PERFORMANCE_REPORT FOR V_PERFORMANCE;
+
+Synonym created.
+
+SQL> 
+SQL> SELECT * FROM V_PERFORMANCE ORDER BY Salesman_ID, FY_ID;
+
+SALE SALESMAN_NAME   TERRITORY_NA  TARGET_ID FY_ID   TARGET_AMOUNT ACTUAL_SALES ACHIEVEMENT   VARIANCE
+---- --------------- ------------ ---------- ------- ------------- ------------ ----------- ----------
+S001 Amit Sharma     Mumbai                1 2024-25        500000       450000          90     -50000
+S001 Amit Sharma     Mumbai                6 2025-26        500000       400000          80    -100000
+S001 Amit Sharma     Thane                11 2026-27        600000 NULL         NULL        NULL
+S002 Rahul Patil     Thane                 2 2024-25        500000       500000         100          0
+S002 Rahul Patil     Thane                 7 2025-26        500000       550000         110      50000
+S002 Rahul Patil     Thane                12 2026-27        600000       300000          50    -300000
+S003 Priya Shah      Pune                  3 2024-25        500000       400000          80    -100000
+S003 Priya Shah      Pune                  8 2025-26        500000       400000          80    -100000
+S003 Priya Shah      Pune                 13 2026-27        450000            0           0    -450000
+S004 Neha Joshi      Nashik                4 2024-25        500000       450000          90     -50000
+S004 Neha Joshi      Nashik                9 2025-26        500000       500000         100          0
+S004 Neha Joshi      Nashik               14 2026-27        600000       250000       41.67    -350000
+S005 Rohan Mehta     Nagpur                5 2024-25        300000       200000       66.67    -100000
+S005 Rohan Mehta     Nagpur               10 2025-26        400000       310000        77.5     -90000
+S005 Rohan Mehta     Nagpur               15 2026-27        500000 NULL         NULL        NULL
+S006 Sneha Desai     Mumbai               16 2026-27             0            0 NULL                 0
+
+16 rows selected.
+
+SQL> SELECT * FROM PERFORMANCE_REPORT WHERE FY_ID = '2025-26';
+
+SALE SALESMAN_NAME   TERRITORY_NA  TARGET_ID FY_ID   TARGET_AMOUNT ACTUAL_SALES ACHIEVEMENT   VARIANCE
+---- --------------- ------------ ---------- ------- ------------- ------------ ----------- ----------
+S001 Amit Sharma     Mumbai                6 2025-26        500000       400000          80    -100000
+S002 Rahul Patil     Thane                 7 2025-26        500000       550000         110      50000
+S003 Priya Shah      Pune                  8 2025-26        500000       400000          80    -100000
+S004 Neha Joshi      Nashik                9 2025-26        500000       500000         100          0
+S005 Rohan Mehta     Nagpur               10 2025-26        400000       310000        77.5     -90000
+
+5 rows selected.
+
+SQL> SELECT * FROM V_TRAINING;
+
+SALE SALESMAN_NAME   PREVIOUS_TARGET PREVIOUS_SALES CURRENT_TARGET
+---- --------------- --------------- -------------- --------------
+S001 Amit Sharma              500000         400000         600000
+S005 Rohan Mehta              400000         310000         500000
+
+2 rows selected.
+
+SQL> SELECT INDEX_NAME, TABLE_NAME FROM USER_INDEXES WHERE INDEX_NAME = 'IDX_TARGET_YEAR';
+
+INDEX_NAME         TABLE_NAME
+------------------ -------------------------
+IDX_TARGET_YEAR    SALES_TARGET
+
+1 row selected.
+
+SQL> SELECT SYNONYM_NAME, TABLE_NAME FROM USER_SYNONYMS;
+
+SYNONYM_NAME         TABLE_NAME
+-------------------- -------------------------
+PERFORMANCE_REPORT   V_PERFORMANCE
+
+1 row selected.
+
+SQL> @database/04_query_bank.sql
+SQL> -- Module 04 - SQL QUERY BANK
+SQL> 
+SQL> -- PART A: SELECT, OPERATORS, FUNCTIONS
+SQL> 
+SQL> -- A1. All columns, then specific columns with an alias
+SQL> SELECT * FROM SALESMAN;
+
+SALE SALESMAN_NAME   JOIN_DATE STATUS
+---- --------------- --------- ----------------
+S001 Amit Sharma     01-JUN-22 Active
+S002 Rahul Patil     15-JUL-22 Active
+S003 Priya Shah      10-JAN-23 Active
+S004 Neha Joshi      20-MAR-23 Active
+S005 Rohan Mehta     12-MAY-23 Active
+S006 Sneha Desai     01-APR-26 Active
+
+6 rows selected.
+
+SQL> SELECT Salesman_ID, Salesman_Name AS Name FROM SALESMAN;
+
+SALE NAME
+---- --------------------------------------------------
+S001 Amit Sharma
+S002 Rahul Patil
+S003 Priya Shah
+S004 Neha Joshi
+S005 Rohan Mehta
+S006 Sneha Desai
+
+6 rows selected.
+
+SQL> 
+SQL> -- A2. Comparison + AND: who missed the 2025-26 target?
+SQL> SELECT * FROM SALES_TARGET
+  2  WHERE FY_ID = '2025-26'
+  3  AND Actual_Sales < Target_Amount;
+
+ TARGET_ID SALE TERR FY_ID   TARGET_AMOUNT ACTUAL_SALES
+---------- ---- ---- ------- ------------- ------------
+         6 S001 T001 2025-26        500000       400000
+         8 S003 T003 2025-26        500000       400000
+        10 S005 T005 2025-26        400000       310000
+
+3 rows selected.
+
+SQL> 
+SQL> -- A3. OR, IN, BETWEEN, LIKE
+SQL> SELECT * FROM TERRITORY WHERE Territory_Name = 'Mumbai' OR Territory_Name = 'Thane';
+
+TERR TERRITORY_NA REGION
+---- ------------ --------
+T001 Mumbai       West
+T002 Thane        West
+
+2 rows selected.
+
+SQL> SELECT * FROM TERRITORY WHERE Territory_Name IN ('Mumbai', 'Pune', 'Thane');
+
+TERR TERRITORY_NA REGION
+---- ------------ --------
+T001 Mumbai       West
+T003 Pune         West
+T002 Thane        West
+
+3 rows selected.
+
+SQL> SELECT * FROM SALES_TARGET WHERE Target_Amount BETWEEN 400000 AND 600000 ORDER BY Target_ID;
+
+ TARGET_ID SALE TERR FY_ID   TARGET_AMOUNT ACTUAL_SALES
+---------- ---- ---- ------- ------------- ------------
+         1 S001 T001 2024-25        500000       450000
+         2 S002 T002 2024-25        500000       500000
+         3 S003 T003 2024-25        500000       400000
+         4 S004 T004 2024-25        500000       450000
+         6 S001 T001 2025-26        500000       400000
+         7 S002 T002 2025-26        500000       550000
+         8 S003 T003 2025-26        500000       400000
+         9 S004 T004 2025-26        500000       500000
+        10 S005 T005 2025-26        400000       310000
+        11 S001 T002 2026-27        600000 NULL
+        12 S002 T002 2026-27        600000       300000
+        13 S003 T003 2026-27        450000            0
+        14 S004 T004 2026-27        600000       250000
+        15 S005 T005 2026-27        500000 NULL
+
+14 rows selected.
+
+SQL> SELECT * FROM SALESMAN WHERE Salesman_Name LIKE 'A%';
+
+SALE SALESMAN_NAME   JOIN_DATE STATUS
+---- --------------- --------- ----------------
+S001 Amit Sharma     01-JUN-22 Active
+
+1 row selected.
+
+SQL> 
+SQL> -- A4. ORDER BY: biggest targets first
+SQL> SELECT * FROM SALES_TARGET ORDER BY Target_Amount DESC, Target_ID;
+
+ TARGET_ID SALE TERR FY_ID   TARGET_AMOUNT ACTUAL_SALES
+---------- ---- ---- ------- ------------- ------------
+        11 S001 T002 2026-27        600000 NULL
+        12 S002 T002 2026-27        600000       300000
+        14 S004 T004 2026-27        600000       250000
+         1 S001 T001 2024-25        500000       450000
+         2 S002 T002 2024-25        500000       500000
+         3 S003 T003 2024-25        500000       400000
+         4 S004 T004 2024-25        500000       450000
+         6 S001 T001 2025-26        500000       400000
+         7 S002 T002 2025-26        500000       550000
+         8 S003 T003 2025-26        500000       400000
+         9 S004 T004 2025-26        500000       500000
+        15 S005 T005 2026-27        500000 NULL
+        13 S003 T003 2026-27        450000            0
+        10 S005 T005 2025-26        400000       310000
+         5 S005 T005 2024-25        300000       200000
+        16 S006 T001 2026-27             0            0
+
+16 rows selected.
+
+SQL> 
+SQL> -- A5. Concatenation (||) and arithmetic
+SQL> SELECT Salesman_ID || ' - ' || Salesman_Name AS Salesman_Details FROM SALESMAN;
+
+SALESMAN_DETAILS
+----------------------
+S001 - Amit Sharma
+S002 - Rahul Patil
+S003 - Priya Shah
+S004 - Neha Joshi
+S005 - Rohan Mehta
+S006 - Sneha Desai
+
+6 rows selected.
+
+SQL> 
+SQL> SELECT Target_ID, Target_Amount, Actual_Sales,
+  2         Actual_Sales - Target_Amount AS Variance
+  3  FROM SALES_TARGET;
+
+ TARGET_ID TARGET_AMOUNT ACTUAL_SALES   VARIANCE
+---------- ------------- ------------ ----------
+         1        500000       450000     -50000
+         2        500000       500000          0
+         3        500000       400000    -100000
+         4        500000       450000     -50000
+         5        300000       200000    -100000
+         6        500000       400000    -100000
+         7        500000       550000      50000
+         8        500000       400000    -100000
+         9        500000       500000          0
+        10        400000       310000     -90000
+        11        600000 NULL         NULL
+        12        600000       300000    -300000
+        13        450000            0    -450000
+        14        600000       250000    -350000
+        15        500000 NULL         NULL
+        16             0            0          0
+
+16 rows selected.
+
+SQL> 
+SQL> -- A6. Character functions
+SQL> SELECT Salesman_Name,
+  2         UPPER(Salesman_Name)        AS Upper_Name,
+  3         LOWER(Salesman_Name)        AS Lower_Name,
+  4         LENGTH(Salesman_Name)       AS Name_Length,
+  5         SUBSTR(Salesman_Name, 1, 4) AS Short_Name
+  6  FROM SALESMAN;
+
+SALESMAN_NAME   UPPER_NAME                                         LOWER_NAME                                         NAME_LENGTH SHORT_NAME
+--------------- -------------------------------------------------- -------------------------------------------------- ----------- ----------------
+Amit Sharma     AMIT SHARMA                                        amit sharma                                                 11 Amit
+Rahul Patil     RAHUL PATIL                                        rahul patil                                                 11 Rahu
+Priya Shah      PRIYA SHAH                                         priya shah                                                  10 Priy
+Neha Joshi      NEHA JOSHI                                         neha joshi                                                  10 Neha
+Rohan Mehta     ROHAN MEHTA                                        rohan mehta                                                 11 Roha
+Sneha Desai     SNEHA DESAI                                        sneha desai                                                 11 Sneh
+
+6 rows selected.
+
+SQL> 
+SQL> -- A7. Number functions
+SQL> SELECT ROUND(77.567, 2) AS Round_Value,
+  2         TRUNC(77.567, 2) AS Trunc_Value,
+  3         MOD(17, 5)       AS Mod_Value
+  4  FROM DUAL;
+
+ROUND_VALUE TRUNC_VALUE  MOD_VALUE
+----------- ----------- ----------
+      77.57       77.56          2
+
+1 row selected.
+
+SQL> 
+SQL> SELECT Target_ID, ABS(Actual_Sales - Target_Amount) AS Gap_Amount FROM SALES_TARGET;
+
+ TARGET_ID GAP_AMOUNT
+---------- ----------
+         1      50000
+         2          0
+         3     100000
+         4      50000
+         5     100000
+         6     100000
+         7      50000
+         8     100000
+         9          0
+        10      90000
+        11 NULL
+        12     300000
+        13     450000
+        14     350000
+        15 NULL
+        16          0
+
+16 rows selected.
+
+SQL> 
+SQL> -- A8. Date functions: how long has each salesman worked?
+SQL> SELECT Salesman_Name,
+  2         Join_Date,
+  3         ADD_MONTHS(Join_Date, 6)                   AS Probation_End,
+  4         ROUND(MONTHS_BETWEEN(SYSDATE, Join_Date))  AS Months_Worked
+  5  FROM SALESMAN;
+
+SALESMAN_NAME   JOIN_DATE PROBATION MONTHS_WORKED
+--------------- --------- --------- -------------
+Amit Sharma     01-JUN-22 01-DEC-22            54
+Rahul Patil     15-JUL-22 15-JAN-23            53
+Priya Shah      10-JAN-23 10-JUL-23            47
+Neha Joshi      20-MAR-23 20-SEP-23            45
+Rohan Mehta     12-MAY-23 12-NOV-23            43
+Sneha Desai     01-APR-26 01-OCT-26             8
+
+6 rows selected.
+
+SQL> 
+SQL> -- A9. Conversion functions: TO_CHAR, TO_DATE, TO_NUMBER
+SQL> SELECT Salesman_Name, TO_CHAR(Join_Date, 'DD-MM-YYYY') AS Joined FROM SALESMAN;
+
+SALESMAN_NAME   JOINED
+--------------- ----------
+Amit Sharma     01-06-2022
+Rahul Patil     15-07-2022
+Priya Shah      10-01-2023
+Neha Joshi      20-03-2023
+Rohan Mehta     12-05-2023
+Sneha Desai     01-04-2026
+
+6 rows selected.
+
+SQL> 
+SQL> SELECT TO_DATE('01-04-2026', 'DD-MM-YYYY') AS FY_Start,
+  2         TO_NUMBER('500000')                 AS Number_Value
+  3  FROM DUAL;
+
+FY_START  NUMBER_VALUE
+--------- ------------
+01-APR-26       500000
+
+1 row selected.
+
+SQL> 
+SQL> -- A10. General functions: NVL, NVL2, NULLIF (missing sales, zero targets)
+SQL> SELECT Target_ID,
+  2         NVL(TO_CHAR(Actual_Sales), 'Not Recorded')   AS Sales,
+  3         NVL2(Actual_Sales, 'Entered', 'Pending')      AS Entry_Status,
+  4         Actual_Sales * 100 / NULLIF(Target_Amount, 0) AS Achievement
+  5  FROM SALES_TARGET;
+
+ TARGET_ID SALES                                    ENTRY_S ACHIEVEMENT
+---------- ---------------------------------------- ------- -----------
+         1 450000                                   Entered          90
+         2 500000                                   Entered         100
+         3 400000                                   Entered          80
+         4 450000                                   Entered          90
+         5 200000                                   Entered  66.6666667
+         6 400000                                   Entered          80
+         7 550000                                   Entered         110
+         8 400000                                   Entered          80
+         9 500000                                   Entered         100
+        10 310000                                   Entered        77.5
+        11 Not Recorded                             Pending NULL
+        12 300000                                   Entered          50
+        13 0                                        Entered           0
+        14 250000                                   Entered  41.6666667
+        15 Not Recorded                             Pending NULL
+        16 0                                        Entered NULL
+
+16 rows selected.
+
+SQL> 
+SQL> -- PART B: AGGREGATES, SUBQUERIES, JOINS
+SQL> 
+SQL> -- B1. COUNT
+SQL> SELECT COUNT(*) AS Total_Salesmen FROM SALESMAN;
+
+TOTAL_SALESMEN
+--------------
+             6
+
+1 row selected.
+
+SQL> 
+SQL> -- B2. SUM, AVG, MIN, MAX of last year's sales
+SQL> SELECT SUM(Actual_Sales) AS Total_Sales,
+  2         AVG(Actual_Sales) AS Average_Sales,
+  3         MIN(Actual_Sales) AS Lowest_Sales,
+  4         MAX(Actual_Sales) AS Highest_Sales
+  5  FROM SALES_TARGET
+  6  WHERE FY_ID = '2025-26';
+
+TOTAL_SALES AVERAGE_SALES LOWEST_SALES HIGHEST_SALES
+----------- ------------- ------------ -------------
+    2160000        432000       310000        550000
+
+1 row selected.
+
+SQL> 
+SQL> -- B3. GROUP BY: total sales per year
+SQL> SELECT FY_ID, SUM(Actual_Sales) AS Total_Sales
+  2  FROM SALES_TARGET
+  3  GROUP BY FY_ID
+  4  ORDER BY FY_ID;
+
+FY_ID   TOTAL_SALES
+------- -----------
+2024-25     2000000
+2025-26     2160000
+2026-27      550000
+
+3 rows selected.
+
+SQL> 
+SQL> -- B4. HAVING: territories with a 2026-27 target above 5 lakh
+SQL> SELECT Territory_ID, SUM(Target_Amount) AS Total_Target
+  2  FROM SALES_TARGET
+  3  WHERE FY_ID = '2026-27'
+  4  GROUP BY Territory_ID
+  5  HAVING SUM(Target_Amount) > 500000;
+
+TERR TOTAL_TARGET
+---- ------------
+T002      1200000
+T004       600000
+
+2 rows selected.
+
+SQL> 
+SQL> -- B5. Single-row subquery: who sold more than last year's average?
+SQL> SELECT * FROM SALES_TARGET
+  2  WHERE FY_ID = '2025-26'
+  3  AND Actual_Sales > (SELECT AVG(Actual_Sales)
+  4                      FROM SALES_TARGET
+  5                      WHERE FY_ID = '2025-26');
+
+ TARGET_ID SALE TERR FY_ID   TARGET_AMOUNT ACTUAL_SALES
+---------- ---- ---- ------- ------------- ------------
+         7 S002 T002 2025-26        500000       550000
+         9 S004 T004 2025-26        500000       500000
+
+2 rows selected.
+
+SQL> 
+SQL> -- B6. Multiple-row subquery (IN): salesmen who missed last year's target
+SQL> SELECT * FROM SALESMAN
+  2  WHERE Salesman_ID IN (SELECT Salesman_ID
+  3                        FROM SALES_TARGET
+  4                        WHERE FY_ID = '2025-26'
+  5                        AND Actual_Sales < Target_Amount);
+
+SALE SALESMAN_NAME   JOIN_DATE STATUS
+---- --------------- --------- ----------------
+S001 Amit Sharma     01-JUN-22 Active
+S003 Priya Shah      10-JAN-23 Active
+S005 Rohan Mehta     12-MAY-23 Active
+
+3 rows selected.
+
+SQL> 
+SQL> -- B7. INNER JOIN: salesman name with each target
+SQL> SELECT S.Salesman_Name, T.FY_ID, T.Target_Amount
+  2  FROM SALESMAN S
+  3  INNER JOIN SALES_TARGET T ON S.Salesman_ID = T.Salesman_ID
+  4  ORDER BY S.Salesman_ID, T.FY_ID;
+
+SALESMAN_NAME   FY_ID   TARGET_AMOUNT
+--------------- ------- -------------
+Amit Sharma     2024-25        500000
+Amit Sharma     2025-26        500000
+Amit Sharma     2026-27        600000
+Rahul Patil     2024-25        500000
+Rahul Patil     2025-26        500000
+Rahul Patil     2026-27        600000
+Priya Shah      2024-25        500000
+Priya Shah      2025-26        500000
+Priya Shah      2026-27        450000
+Neha Joshi      2024-25        500000
+Neha Joshi      2025-26        500000
+Neha Joshi      2026-27        600000
+Rohan Mehta     2024-25        300000
+Rohan Mehta     2025-26        400000
+Rohan Mehta     2026-27        500000
+Sneha Desai     2026-27             0
+
+16 rows selected.
+
+SQL> 
+SQL> -- B8. LEFT JOIN: every salesman, even with no 2025-26 record (Sneha shows NULL)
+SQL> SELECT S.Salesman_Name, T.Actual_Sales
+  2  FROM SALESMAN S
+  3  LEFT JOIN SALES_TARGET T
+  4         ON S.Salesman_ID = T.Salesman_ID
+  5        AND T.FY_ID = '2025-26'
+  6  ORDER BY S.Salesman_ID;
+
+SALESMAN_NAME   ACTUAL_SALES
+--------------- ------------
+Amit Sharma           400000
+Rahul Patil           550000
+Priya Shah            400000
+Neha Joshi            500000
+Rohan Mehta           310000
+Sneha Desai     NULL
+
+6 rows selected.
+
+SQL> 
+SQL> -- B9. Multi-table join (3 tables): salesman, territory, target
+SQL> SELECT S.Salesman_Name, T.Territory_Name, A.FY_ID, A.Target_Amount, A.Actual_Sales
+  2  FROM SALESMAN S
+  3  JOIN SALES_TARGET A ON S.Salesman_ID = A.Salesman_ID
+  4  JOIN TERRITORY T    ON A.Territory_ID = T.Territory_ID
+  5  ORDER BY S.Salesman_ID, A.FY_ID;
+
+SALESMAN_NAME   TERRITORY_NA FY_ID   TARGET_AMOUNT ACTUAL_SALES
+--------------- ------------ ------- ------------- ------------
+Amit Sharma     Mumbai       2024-25        500000       450000
+Amit Sharma     Mumbai       2025-26        500000       400000
+Amit Sharma     Thane        2026-27        600000 NULL
+Rahul Patil     Thane        2024-25        500000       500000
+Rahul Patil     Thane        2025-26        500000       550000
+Rahul Patil     Thane        2026-27        600000       300000
+Priya Shah      Pune         2024-25        500000       400000
+Priya Shah      Pune         2025-26        500000       400000
+Priya Shah      Pune         2026-27        450000            0
+Neha Joshi      Nashik       2024-25        500000       450000
+Neha Joshi      Nashik       2025-26        500000       500000
+Neha Joshi      Nashik       2026-27        600000       250000
+Rohan Mehta     Nagpur       2024-25        300000       200000
+Rohan Mehta     Nagpur       2025-26        400000       310000
+Rohan Mehta     Nagpur       2026-27        500000 NULL
+Sneha Desai     Mumbai       2026-27             0            0
+
+16 rows selected.
+
+SQL> 
+SQL> -- PART C: CASE QUESTIONS
+SQL> 
+SQL> -- Q1. Salesman assignments to territories over time (territory changes)
+SQL> SELECT S.Salesman_Name,
+  2         T.Territory_Name,
+  3         A.Start_Date,
+  4         NVL(TO_CHAR(A.End_Date, 'DD-MON-YY'), 'Current') AS End_Date
+  5  FROM TERRITORY_ASSIGNMENT A
+  6  JOIN SALESMAN S  ON A.Salesman_ID = S.Salesman_ID
+  7  JOIN TERRITORY T ON A.Territory_ID = T.Territory_ID
+  8  ORDER BY S.Salesman_Name, A.Start_Date;
+
+SALESMAN_NAME   TERRITORY_NA START_DAT END_DATE
+--------------- ------------ --------- ------------------
+Amit Sharma     Mumbai       01-APR-24 31-MAR-26
+Amit Sharma     Thane        01-APR-26 Current
+Neha Joshi      Nashik       01-APR-24 Current
+Priya Shah      Pune         01-APR-24 Current
+Rahul Patil     Thane        01-APR-24 Current
+Rohan Mehta     Nagpur       01-APR-24 Current
+Sneha Desai     Mumbai       01-APR-26 Current
+
+7 rows selected.
+
+SQL> 
+SQL> -- Q1a. Who covered Mumbai on 15-Oct-2025? (expect Amit Sharma)
+SQL> SELECT S.Salesman_Name
+  2  FROM TERRITORY_ASSIGNMENT A
+  3  JOIN SALESMAN S ON A.Salesman_ID = S.Salesman_ID
+  4  WHERE A.Territory_ID = 'T001'
+  5  AND DATE '2025-10-15' BETWEEN A.Start_Date AND NVL(A.End_Date, DATE '9999-12-31');
+
+SALESMAN_NAME
+---------------
+Amit Sharma
+
+1 row selected.
+
+SQL> 
+SQL> -- Q1b. Does every target match an assignment for that year? (expect no rows)
+SQL> SELECT ST.Target_ID
+  2  FROM SALES_TARGET ST
+  3  JOIN FINANCIAL_YEAR F ON ST.FY_ID = F.FY_ID
+  4  WHERE NOT EXISTS (SELECT 1
+  5                    FROM TERRITORY_ASSIGNMENT A
+  6                    WHERE A.Salesman_ID  = ST.Salesman_ID
+  7                    AND   A.Territory_ID = ST.Territory_ID
+  8                    AND   A.Start_Date  <= F.End_Date
+  9                    AND   NVL(A.End_Date, DATE '9999-12-31') >= F.Start_Date);
+
+no rows selected
+
+SQL> 
+SQL> -- Q2. Last year's target, last year's sales and current target - nothing overwritten
+SQL> SELECT S.Salesman_Name,
+  2         P.Target_Amount AS Last_Target,
+  3         P.Actual_Sales  AS Last_Sales,
+  4         C.Target_Amount AS Current_Target
+  5  FROM SALESMAN S
+  6  LEFT JOIN SALES_TARGET P ON S.Salesman_ID = P.Salesman_ID AND P.FY_ID = '2025-26'
+  7  LEFT JOIN SALES_TARGET C ON S.Salesman_ID = C.Salesman_ID AND C.FY_ID = '2026-27'
+  8  ORDER BY S.Salesman_ID;
+
+SALESMAN_NAME   LAST_TARGET LAST_SALES CURRENT_TARGET
+--------------- ----------- ---------- --------------
+Amit Sharma          500000     400000         600000
+Rahul Patil          500000     550000         600000
+Priya Shah           500000     400000         450000
+Neha Joshi           500000     500000         600000
+Rohan Mehta          400000     310000         500000
+Sneha Desai     NULL        NULL                    0
+
+6 rows selected.
+
+SQL> 
+SQL> -- Q3a. Salesman achievement and variance, 2025-26
+SQL> SELECT Salesman_Name, Territory_Name, Target_Amount, Actual_Sales, Achievement, Variance
+  2  FROM V_PERFORMANCE
+  3  WHERE FY_ID = '2025-26'
+  4  ORDER BY Salesman_ID;
+
+SALESMAN_NAME   TERRITORY_NA TARGET_AMOUNT ACTUAL_SALES ACHIEVEMENT   VARIANCE
+--------------- ------------ ------------- ------------ ----------- ----------
+Amit Sharma     Mumbai              500000       400000          80    -100000
+Rahul Patil     Thane               500000       550000         110      50000
+Priya Shah      Pune                500000       400000          80    -100000
+Neha Joshi      Nashik              500000       500000         100          0
+Rohan Mehta     Nagpur              400000       310000        77.5     -90000
+
+5 rows selected.
+
+SQL> 
+SQL> -- Q3b. Territory achievement and variance, 2025-26
+SQL> SELECT Territory_Name,
+  2         SUM(Target_Amount) AS Total_Target,
+  3         SUM(Actual_Sales)  AS Total_Sales,
+  4         ROUND(SUM(Actual_Sales) * 100 / NULLIF(SUM(Target_Amount), 0), 2) AS Achievement,
+  5         SUM(Actual_Sales) - SUM(Target_Amount) AS Variance
+  6  FROM V_PERFORMANCE
+  7  WHERE FY_ID = '2025-26'
+  8  GROUP BY Territory_Name
+  9  ORDER BY Territory_Name;
+
+TERRITORY_NA TOTAL_TARGET TOTAL_SALES ACHIEVEMENT   VARIANCE
+------------ ------------ ----------- ----------- ----------
+Mumbai             500000      400000          80    -100000
+Nagpur             400000      310000        77.5     -90000
+Nashik             500000      500000         100          0
+Pune               500000      400000          80    -100000
+Thane              500000      550000         110      50000
+
+5 rows selected.
+
+SQL> 
+SQL> -- Q3c. Company growth vs market growth (expect market 15, company 8, gap 7)
+SQL> SELECT F.Industry_Growth_Pct AS Market_Growth,
+  2         ROUND((B.Sales - A.Sales) * 100 / NULLIF(A.Sales, 0), 2) AS Company_Growth,
+  3         F.Industry_Growth_Pct - ROUND((B.Sales - A.Sales) * 100 / NULLIF(A.Sales, 0), 2) AS Gap
+  4  FROM FINANCIAL_YEAR F,
+  5       (SELECT SUM(Actual_Sales) AS Sales FROM SALES_TARGET WHERE FY_ID = '2024-25') A,
+  6       (SELECT SUM(Actual_Sales) AS Sales FROM SALES_TARGET WHERE FY_ID = '2025-26') B
+  7  WHERE F.FY_ID = '2025-26';
+
+MARKET_GROWTH COMPANY_GROWTH        GAP
+------------- -------------- ----------
+           15              8          7
+
+1 row selected.
+
+SQL> 
+SQL> -- Q3d. Salesman-wise growth, 2024-25 to 2025-26
+SQL> SELECT S.Salesman_Name,
+  2         A.Actual_Sales AS Previous_Sales,
+  3         B.Actual_Sales AS Latest_Sales,
+  4         ROUND((B.Actual_Sales - A.Actual_Sales) * 100 / NULLIF(A.Actual_Sales, 0), 2) AS Growth
+  5  FROM SALESMAN S
+  6  JOIN SALES_TARGET A ON S.Salesman_ID = A.Salesman_ID AND A.FY_ID = '2024-25'
+  7  JOIN SALES_TARGET B ON S.Salesman_ID = B.Salesman_ID AND B.FY_ID = '2025-26'
+  8  ORDER BY S.Salesman_ID;
+
+SALESMAN_NAME   PREVIOUS_SALES LATEST_SALES     GROWTH
+--------------- -------------- ------------ ----------
+Amit Sharma             450000       400000     -11.11
+Rahul Patil             500000       550000         10
+Priya Shah              400000       400000          0
+Neha Joshi              450000       500000      11.11
+Rohan Mehta             200000       310000         55
+
+5 rows selected.
+
+SQL> 
+SQL> -- Q3e. Territory-wise growth, 2024-25 to 2025-26
+SQL> SELECT T.Territory_Name,
+  2         A.Actual_Sales AS Previous_Sales,
+  3         B.Actual_Sales AS Latest_Sales,
+  4         ROUND((B.Actual_Sales - A.Actual_Sales) * 100 / NULLIF(A.Actual_Sales, 0), 2) AS Growth
+  5  FROM TERRITORY T
+  6  JOIN SALES_TARGET A ON T.Territory_ID = A.Territory_ID AND A.FY_ID = '2024-25'
+  7  JOIN SALES_TARGET B ON T.Territory_ID = B.Territory_ID AND B.FY_ID = '2025-26'
+  8  ORDER BY T.Territory_Name;
+
+TERRITORY_NA PREVIOUS_SALES LATEST_SALES     GROWTH
+------------ -------------- ------------ ----------
+Mumbai               450000       400000     -11.11
+Nagpur               200000       310000         55
+Nashik               450000       500000      11.11
+Pune                 400000       400000          0
+Thane                500000       550000         10
+
+5 rows selected.
+
+SQL> 
+SQL> -- Q3f. Current target vs market potential, 2026-27
+SQL> SELECT T.Territory_Name,
+  2         SUM(S.Target_Amount) AS Total_Target,
+  3         P.Projected_Potential,
+  4         CASE
+  5             WHEN SUM(S.Target_Amount) > P.Projected_Potential THEN 'Review'
+  6             WHEN SUM(S.Target_Amount) = P.Projected_Potential THEN 'Equal (boundary)'
+  7             ELSE 'Within potential'
+  8         END AS Status
+  9  FROM SALES_TARGET S
+ 10  JOIN TERRITORY T           ON S.Territory_ID = T.Territory_ID
+ 11  JOIN TERRITORY_POTENTIAL P ON S.Territory_ID = P.Territory_ID
+ 12  WHERE S.FY_ID = '2026-27'
+ 13  AND   P.Study_ID = 102
+ 14  GROUP BY T.Territory_Name, P.Projected_Potential
+ 15  ORDER BY T.Territory_Name;
+
+TERRITORY_NA TOTAL_TARGET PROJECTED_POTENTIAL STATUS
+------------ ------------ ------------------- ----------------
+Mumbai                  0              650000 Within potential
+Nagpur             500000              450000 Review
+Nashik             600000              600000 Equal (boundary)
+Pune               450000              500000 Within potential
+Thane             1200000             1000000 Review
+
+5 rows selected.
+
+SQL> 
+SQL> -- Q4. Training list: missed last year's target AND higher current target
+SQL> SELECT * FROM V_TRAINING;
+
+SALE SALESMAN_NAME   PREVIOUS_TARGET PREVIOUS_SALES CURRENT_TARGET
+---- --------------- --------------- -------------- --------------
+S001 Amit Sharma              500000         400000         600000
+S005 Rohan Mehta              400000         310000         500000
+
+2 rows selected.
+
+SQL> 
+SQL> -- Q6a. Zero target, NULL sales and no record - current year 2026-27
+SQL> SELECT S.Salesman_Name,
+  2         CASE
+  3             WHEN A.Target_ID IS NULL    THEN 'No record for year'
+  4             WHEN A.Actual_Sales IS NULL THEN 'Sales not recorded'
+  5             WHEN A.Target_Amount = 0    THEN 'Zero target - not evaluated'
+  6             ELSE ROUND(A.Actual_Sales * 100 / A.Target_Amount, 2) || '%'
+  7         END AS Achievement_Status
+  8  FROM SALESMAN S
+  9  LEFT JOIN SALES_TARGET A ON S.Salesman_ID = A.Salesman_ID AND A.FY_ID = '2026-27'
+ 10  ORDER BY S.Salesman_ID;
+
+SALESMAN_NAME   ACHIEVEMENT_STATUS
+--------------- ----------------------------
+Amit Sharma     Sales not recorded
+Rahul Patil     50%
+Priya Shah      0%
+Neha Joshi      41.67%
+Rohan Mehta     Sales not recorded
+Sneha Desai     Zero target - not evaluated
+
+6 rows selected.
+
+SQL> 
+SQL> -- Q6b. Same report for 2025-26 (Sneha has no record that year)
+SQL> SELECT S.Salesman_Name,
+  2         CASE
+  3             WHEN A.Target_ID IS NULL    THEN 'No record for year'
+  4             WHEN A.Actual_Sales IS NULL THEN 'Sales not recorded'
+  5             WHEN A.Target_Amount = 0    THEN 'Zero target - not evaluated'
+  6             ELSE ROUND(A.Actual_Sales * 100 / A.Target_Amount, 2) || '%'
+  7         END AS Achievement_Status
+  8  FROM SALESMAN S
+  9  LEFT JOIN SALES_TARGET A ON S.Salesman_ID = A.Salesman_ID AND A.FY_ID = '2025-26'
+ 10  ORDER BY S.Salesman_ID;
+
+SALESMAN_NAME   ACHIEVEMENT_STATUS
+--------------- ----------------------------
+Amit Sharma     80%
+Rahul Patil     110%
+Priya Shah      80%
+Neha Joshi      100%
+Rohan Mehta     77.5%
+Sneha Desai     No record for year
+
+6 rows selected.
+
+SQL> @database/05_plsql_basics.sql
+SQL> -- Module 05 - PL/SQL BASICS
+SQL> 
+SQL> -- 1. Anonymous block: declarations, comments, executable and exception sections
+SQL> /* Multi-line comment:
+SQL>    counts the salesmen and prints the result */
+SQL> DECLARE
+  2      v_total NUMBER; -- single-line comment: holds the count
+  3  BEGIN
+  4      SELECT COUNT(*) INTO v_total FROM SALESMAN;
+  5      DBMS_OUTPUT.PUT_LINE('Total Salesmen: ' || v_total);
+  6  EXCEPTION
+  7      WHEN OTHERS THEN
+  8          DBMS_OUTPUT.PUT_LINE('Error: ' || SQLERRM);
+  9  END;
+ 10  /
+Total Salesmen: 6
+
+PL/SQL procedure successfully completed.
+
+SQL> 
+SQL> -- 2. IF / ELSIF / ELSE: give target 6 (Amit, 2025-26) a performance band
+SQL> DECLARE
+  2      v_sales  SALES_TARGET.Actual_Sales%TYPE;
+  3      v_target SALES_TARGET.Target_Amount%TYPE;
+  4      v_pct    NUMBER;
+  5  BEGIN
+  6      SELECT Actual_Sales, Target_Amount
+  7      INTO   v_sales, v_target
+  8      FROM   SALES_TARGET
+  9      WHERE  Target_ID = 6;
+ 10  
+ 11      IF v_sales IS NULL OR v_target = 0 THEN
+ 12          DBMS_OUTPUT.PUT_LINE('Target 6: cannot evaluate');
+ 13      ELSE
+ 14          v_pct := ROUND(v_sales * 100 / v_target, 2);
+ 15  
+ 16          IF v_pct >= 100 THEN
+ 17              DBMS_OUTPUT.PUT_LINE('Target 6: ' || v_pct || '% - Achieved');
+ 18          ELSIF v_pct >= 80 THEN
+ 19              DBMS_OUTPUT.PUT_LINE('Target 6: ' || v_pct || '% - Near target');
+ 20          ELSE
+ 21              DBMS_OUTPUT.PUT_LINE('Target 6: ' || v_pct || '% - Below target');
+ 22          END IF;
+ 23      END IF;
+ 24  END;
+ 25  /
+Target 6: 80% - Near target
+
+PL/SQL procedure successfully completed.
+
+SQL> 
+SQL> -- 3. Basic LOOP with EXIT WHEN: print the three financial years
+SQL> DECLARE
+  2      v_year NUMBER := 2024;
+  3  BEGIN
+  4      LOOP
+  5          DBMS_OUTPUT.PUT_LINE('Financial year ' || v_year || '-' || MOD(v_year + 1, 100));
+  6          v_year := v_year + 1;
+  7          EXIT WHEN v_year > 2026;
+  8      END LOOP;
+  9  END;
+ 10  /
+Financial year 2024-25
+Financial year 2025-26
+Financial year 2026-27
+
+PL/SQL procedure successfully completed.
+
+SQL> 
+SQL> -- 4. WHILE loop: years needed to double sales at 8% (company) and 15% (market)
+SQL> DECLARE
+  2      v_sales NUMBER := 100;
+  3      v_years NUMBER := 0;
+  4  BEGIN
+  5      WHILE v_sales < 200 LOOP
+  6          v_sales := v_sales * 1.08;
+  7          v_years := v_years + 1;
+  8      END LOOP;
+  9      DBMS_OUTPUT.PUT_LINE('At 8% growth sales double in ' || v_years || ' years');
+ 10  
+ 11      v_sales := 100;
+ 12      v_years := 0;
+ 13      WHILE v_sales < 200 LOOP
+ 14          v_sales := v_sales * 1.15;
+ 15          v_years := v_years + 1;
+ 16      END LOOP;
+ 17      DBMS_OUTPUT.PUT_LINE('At 15% growth sales double in ' || v_years || ' years');
+ 18  END;
+ 19  /
+At 8% growth sales double in 10 years
+At 15% growth sales double in 5 years
+
+PL/SQL procedure successfully completed.
+
+SQL> 
+SQL> -- 5. FOR loop: list every 2025-26 target with its variance
+SQL> BEGIN
+  2      FOR r IN (SELECT Salesman_Name, Target_Amount, Actual_Sales, Variance
+  3                FROM V_PERFORMANCE
+  4                WHERE FY_ID = '2025-26'
+  5                ORDER BY Salesman_ID) LOOP
+  6          DBMS_OUTPUT.PUT_LINE(r.Salesman_Name || ': target ' || r.Target_Amount
+  7                               || ', sales ' || r.Actual_Sales
+  8                               || ', variance ' || r.Variance);
+  9      END LOOP;
+ 10  END;
+ 11  /
+Amit Sharma: target 500000, sales 400000, variance -100000
+Rahul Patil: target 500000, sales 550000, variance 50000
+Priya Shah: target 500000, sales 400000, variance -100000
+Neha Joshi: target 500000, sales 500000, variance 0
+Rohan Mehta: target 400000, sales 310000, variance -90000
+
+PL/SQL procedure successfully completed.
+
+SQL> 
+SQL> -- 6. Records: table-based (%ROWTYPE) and programmer-defined (TYPE ... RECORD)
+SQL> DECLARE
+  2      r_salesman SALESMAN%ROWTYPE;
+  3  
+  4      TYPE t_year_summary IS RECORD (
+  5          fy_id        VARCHAR2(7),
+  6          total_target NUMBER,
+  7          total_sales  NUMBER
+  8      );
+  9      r_summary t_year_summary;
+ 10  BEGIN
+ 11      SELECT * INTO r_salesman FROM SALESMAN WHERE Salesman_ID = 'S005';
+ 12      DBMS_OUTPUT.PUT_LINE('Salesman record: ' || r_salesman.Salesman_ID || ' '
+ 13                           || r_salesman.Salesman_Name || ', joined '
+ 14                           || TO_CHAR(r_salesman.Join_Date, 'DD-MM-YYYY'));
+ 15  
+ 16      SELECT FY_ID, SUM(Target_Amount), SUM(Actual_Sales)
+ 17      INTO   r_summary.fy_id, r_summary.total_target, r_summary.total_sales
+ 18      FROM   SALES_TARGET
+ 19      WHERE  FY_ID = '2025-26'
+ 20      GROUP BY FY_ID;
+ 21      DBMS_OUTPUT.PUT_LINE('Year record: ' || r_summary.fy_id || ' target '
+ 22                           || r_summary.total_target || ', sales ' || r_summary.total_sales);
+ 23  END;
+ 24  /
+Salesman record: S005 Rohan Mehta, joined 12-05-2023
+Year record: 2025-26 target 2400000, sales 2160000
+
+PL/SQL procedure successfully completed.
+
+SQL> @database/06_program_units.sql
+SQL> -- Module 06 - STORED PROGRAM UNITS
+SQL> 
+SQL> CREATE OR REPLACE FUNCTION ACHIEVEMENT_PCT (
+  2      P_Sales  IN NUMBER,
+  3      P_Target IN NUMBER
+  4  ) RETURN NUMBER
+  5  IS
+  6  BEGIN
+  7      IF P_Target IS NULL OR P_Target = 0 OR P_Sales IS NULL THEN
+  8          RETURN NULL;
+  9      ELSE
+ 10          RETURN ROUND(P_Sales * 100 / P_Target, 2);
+ 11      END IF;
+ 12  END;
+ 13  /
+
+Function created.
+
+SQL> SHOW ERRORS FUNCTION ACHIEVEMENT_PCT
+No errors.
+SQL> 
+SQL> CREATE OR REPLACE TRIGGER TRG_TARGET_CHANGE
+  2  AFTER UPDATE OF Target_Amount ON SALES_TARGET
+  3  FOR EACH ROW
+  4  BEGIN
+  5      IF :OLD.Target_Amount <> :NEW.Target_Amount THEN
+  6          INSERT INTO TARGET_REVISION
+  7              (Revision_ID, Target_ID, Old_Target, New_Target,
+  8               Revision_Date, Reason, Approved_By)
+  9          VALUES
+ 10              (REVISION_SEQ.NEXTVAL,
+ 11               :OLD.Target_ID, :OLD.Target_Amount, :NEW.Target_Amount,
+ 12               SYSDATE, 'Target Revised', USER);
+ 13      END IF;
+ 14  END;
+ 15  /
+
+Trigger created.
+
+SQL> SHOW ERRORS TRIGGER TRG_TARGET_CHANGE
+No errors.
+SQL> 
+SQL> CREATE OR REPLACE TRIGGER TRG_ASSIGNMENT_OVERLAP
+  2  AFTER INSERT OR UPDATE ON TERRITORY_ASSIGNMENT
+  3  DECLARE
+  4      v_overlaps NUMBER;
+  5  BEGIN
+  6      SELECT COUNT(*) INTO v_overlaps
+  7      FROM TERRITORY_ASSIGNMENT A
+  8      JOIN TERRITORY_ASSIGNMENT B
+  9        ON  A.Salesman_ID = B.Salesman_ID
+ 10        AND A.Assignment_ID < B.Assignment_ID
+ 11        AND A.Start_Date <= NVL(B.End_Date, DATE '9999-12-31')
+ 12        AND B.Start_Date <= NVL(A.End_Date, DATE '9999-12-31');
+ 13  
+ 14      IF v_overlaps > 0 THEN
+ 15          RAISE_APPLICATION_ERROR(-20004,
+ 16              'Overlapping territory assignment for the same salesman');
+ 17      END IF;
+ 18  END;
+ 19  /
+
+Trigger created.
+
+SQL> SHOW ERRORS TRIGGER TRG_ASSIGNMENT_OVERLAP
+No errors.
+SQL> 
+SQL> CREATE OR REPLACE PROCEDURE REVISE_TARGET (
+  2      P_Target_ID  IN NUMBER,
+  3      P_New_Target IN NUMBER,
+  4      P_Reason     IN VARCHAR2 DEFAULT 'Target Revised'
+  5  )
+  6  IS
+  7      v_old_target  SALES_TARGET.Target_Amount%TYPE;
+  8      v_year_end    FINANCIAL_YEAR.End_Date%TYPE;
+  9      v_revision_id TARGET_REVISION.Revision_ID%TYPE;
+ 10      e_closed_year EXCEPTION;
+ 11  BEGIN
+ 12      IF P_New_Target IS NULL OR P_New_Target < 0 THEN
+ 13          RAISE_APPLICATION_ERROR(-20001, 'Invalid Target: cannot be NULL or negative');
+ 14      END IF;
+ 15  
+ 16      SELECT S.Target_Amount, F.End_Date
+ 17      INTO   v_old_target, v_year_end
+ 18      FROM   SALES_TARGET S
+ 19      JOIN   FINANCIAL_YEAR F ON S.FY_ID = F.FY_ID
+ 20      WHERE  S.Target_ID = P_Target_ID;
+ 21  
+ 22      IF v_year_end < TRUNC(SYSDATE) THEN
+ 23          RAISE e_closed_year;
+ 24      END IF;
+ 25  
+ 26      UPDATE SALES_TARGET
+ 27      SET    Target_Amount = P_New_Target
+ 28      WHERE  Target_ID = P_Target_ID;
+ 29  
+ 30      IF v_old_target <> P_New_Target THEN
+ 31          v_revision_id := REVISION_SEQ.CURRVAL;
+ 32          UPDATE TARGET_REVISION
+ 33          SET    Reason = P_Reason
+ 34          WHERE  Revision_ID = v_revision_id;
+ 35      END IF;
+ 36  
+ 37      DBMS_OUTPUT.PUT_LINE('Target ' || P_Target_ID || ' revised from '
+ 38                           || v_old_target || ' to ' || P_New_Target);
+ 39  EXCEPTION
+ 40      WHEN NO_DATA_FOUND THEN
+ 41          RAISE_APPLICATION_ERROR(-20002, 'Target ID ' || P_Target_ID || ' Not Found');
+ 42      WHEN e_closed_year THEN
+ 43          RAISE_APPLICATION_ERROR(-20003, 'Year of target ' || P_Target_ID
+ 44                                  || ' is closed - revision not allowed');
+ 45  END;
+ 46  /
+
+Procedure created.
+
+SQL> SHOW ERRORS PROCEDURE REVISE_TARGET
+No errors.
+SQL> 
+SQL> CREATE OR REPLACE PACKAGE SALES_PKG AS
+  2      c_current_fy  CONSTANT VARCHAR2(7) := '2026-27';
+  3      c_previous_fy CONSTANT VARCHAR2(7) := '2025-26';
+  4  
+  5      FUNCTION  GET_ACHIEVEMENT (P_Target_ID IN NUMBER) RETURN NUMBER;
+  6      PROCEDURE PERFORMANCE_REPORT (P_FY_ID IN VARCHAR2);
+  7      PROCEDURE RECOMMEND_TRAINING;
+  8  END SALES_PKG;
+  9  /
+
+Package created.
+
+SQL> SHOW ERRORS PACKAGE SALES_PKG
+No errors.
+SQL> 
+SQL> CREATE OR REPLACE PACKAGE BODY SALES_PKG AS
+  2  
+  3      FUNCTION GET_ACHIEVEMENT (P_Target_ID IN NUMBER) RETURN NUMBER
+  4      IS
+  5          r_target SALES_TARGET%ROWTYPE;
+  6      BEGIN
+  7          SELECT * INTO r_target FROM SALES_TARGET WHERE Target_ID = P_Target_ID;
+  8          RETURN ACHIEVEMENT_PCT(r_target.Actual_Sales, r_target.Target_Amount);
+  9      EXCEPTION
+ 10          WHEN NO_DATA_FOUND THEN
+ 11              RETURN NULL;
+ 12      END GET_ACHIEVEMENT;
+ 13  
+ 14      PROCEDURE PERFORMANCE_REPORT (P_FY_ID IN VARCHAR2)
+ 15      IS
+ 16          CURSOR c_perf IS
+ 17              SELECT Salesman_Name, Territory_Name, Achievement
+ 18              FROM   V_PERFORMANCE
+ 19              WHERE  FY_ID = P_FY_ID
+ 20              ORDER BY Salesman_ID;
+ 21          r_perf c_perf%ROWTYPE;
+ 22          v_band VARCHAR2(20);
+ 23      BEGIN
+ 24          OPEN c_perf;
+ 25          IF c_perf%ISOPEN THEN
+ 26              DBMS_OUTPUT.PUT_LINE('Performance report for ' || P_FY_ID);
+ 27          END IF;
+ 28  
+ 29          LOOP
+ 30              FETCH c_perf INTO r_perf;
+ 31              EXIT WHEN c_perf%NOTFOUND;
+ 32  
+ 33              IF r_perf.Achievement IS NULL THEN
+ 34                  v_band := 'Not evaluated';
+ 35              ELSIF r_perf.Achievement >= 100 THEN
+ 36                  v_band := 'Achieved';
+ 37              ELSIF r_perf.Achievement >= 80 THEN
+ 38                  v_band := 'Near target';
+ 39              ELSE
+ 40                  v_band := 'Below target';
+ 41              END IF;
+ 42  
+ 43              DBMS_OUTPUT.PUT_LINE(c_perf%ROWCOUNT || '. ' || r_perf.Salesman_Name
+ 44                  || ' (' || r_perf.Territory_Name || '): '
+ 45                  || NVL(TO_CHAR(r_perf.Achievement), '-') || '% - ' || v_band);
+ 46          END LOOP;
+ 47  
+ 48          DBMS_OUTPUT.PUT_LINE('Rows processed: ' || c_perf%ROWCOUNT);
+ 49          CLOSE c_perf;
+ 50      END PERFORMANCE_REPORT;
+ 51  
+ 52      PROCEDURE RECOMMEND_TRAINING
+ 53      IS
+ 54      BEGIN
+ 55          MERGE INTO TRAINING_RECOMMENDATION T
+ 56          USING (SELECT Salesman_ID FROM V_TRAINING) V
+ 57          ON (T.Salesman_ID = V.Salesman_ID AND T.FY_ID = c_current_fy)
+ 58          WHEN NOT MATCHED THEN
+ 59              INSERT (Training_ID, Salesman_ID, FY_ID, Reason, Program_Name, Status)
+ 60              VALUES (TRAINING_SEQ.NEXTVAL, V.Salesman_ID, c_current_fy,
+ 61                      'Missed ' || c_previous_fy || ' target; higher ' || c_current_fy || ' target',
+ 62                      'Sales Improvement', 'Pending');
+ 63  
+ 64          DBMS_OUTPUT.PUT_LINE(SQL%ROWCOUNT || ' training recommendation(s) added');
+ 65      END RECOMMEND_TRAINING;
+ 66  
+ 67  END SALES_PKG;
+ 68  /
+
+Package body created.
+
+SQL> SHOW ERRORS PACKAGE BODY SALES_PKG
+No errors.
+SQL> 
+SQL> -- RUNNING THE PROGRAM UNITS
+SQL> 
+SQL> -- Function: normal, zero sales, zero target, NULL sales, both zero
+SQL> SELECT ACHIEVEMENT_PCT(400000, 500000) AS Normal,
+  2         ACHIEVEMENT_PCT(0, 500000)      AS Zero_Sales,
+  3         ACHIEVEMENT_PCT(400000, 0)      AS Zero_Target,
+  4         ACHIEVEMENT_PCT(NULL, 500000)   AS Null_Sales,
+  5         ACHIEVEMENT_PCT(0, 0)           AS Both_Zero
+  6  FROM DUAL;
+
+    NORMAL ZERO_SALES ZERO_TARGET NULL_SALES  BOTH_ZERO
+---------- ---------- ----------- ---------- ----------
+        80          0 NULL        NULL       NULL
+
+1 row selected.
+
+SQL> 
+SQL> -- Function inside a query: achievement of every target
+SQL> SELECT Target_ID, ACHIEVEMENT_PCT(Actual_Sales, Target_Amount) AS Achievement
+  2  FROM SALES_TARGET
+  3  ORDER BY Target_ID;
+
+ TARGET_ID ACHIEVEMENT
+---------- -----------
+         1          90
+         2         100
+         3          80
+         4          90
+         5       66.67
+         6          80
+         7         110
+         8          80
+         9         100
+        10        77.5
+        11 NULL
+        12          50
+        13           0
+        14       41.67
+        15 NULL
+        16 NULL
+
+16 rows selected.
+
+SQL> 
+SQL> -- Package function: target 7 (Rahul, 110%) and target 999 (does not exist)
+SQL> SELECT SALES_PKG.GET_ACHIEVEMENT(7)   AS Target_7,
+  2         SALES_PKG.GET_ACHIEVEMENT(999) AS Target_999
+  3  FROM DUAL;
+
+  TARGET_7 TARGET_999
+---------- ----------
+       110 NULL
+
+1 row selected.
+
+SQL> 
+SQL> -- Package procedure with explicit cursor: 2025-26 performance report
+SQL> EXEC SALES_PKG.PERFORMANCE_REPORT('2025-26')
+Performance report for 2025-26
+1. Amit Sharma (Mumbai): 80% - Near target
+2. Rahul Patil (Thane): 110% - Achieved
+3. Priya Shah (Pune): 80% - Near target
+4. Neha Joshi (Nashik): 100% - Achieved
+5. Rohan Mehta (Nagpur): 77.5% - Below target
+Rows processed: 5
+
+PL/SQL procedure successfully completed.
+
+SQL> 
+SQL> -- Package procedure with MERGE: training recommendations (expect S001, S005)
+SQL> EXEC SALES_PKG.RECOMMEND_TRAINING
+2 training recommendation(s) added
+
+PL/SQL procedure successfully completed.
+
+SQL> SELECT * FROM TRAINING_RECOMMENDATION;
+
+TRAINING_ID SALE FY_ID   REASON                                        PROGRAM_NAME       STATUS
+----------- ---- ------- --------------------------------------------- ------------------ ----------------
+          1 S001 2026-27 Missed 2025-26 target; higher 2026-27 target  Sales Improvement  Pending
+          2 S005 2026-27 Missed 2025-26 target; higher 2026-27 target  Sales Improvement  Pending
+
+2 rows selected.
+
+SQL> COMMIT;
+
+Commit complete.
+
+SQL> 
+SQL> -- Run it again: MERGE must add 0 rows
+SQL> EXEC SALES_PKG.RECOMMEND_TRAINING
+0 training recommendation(s) added
+
+PL/SQL procedure successfully completed.
+
+SQL> @database/07_transactions.sql
+SQL> -- Module 07 - TRANSACTIONS: SAVEPOINT, ROLLBACK, COMMIT
+SQL> 
+SQL> -- T1. Unit of work: target update + its history row (written by the trigger)
+SQL> SAVEPOINT BEFORE_REVISION;
+
+Savepoint created.
+
+SQL> 
+SQL> EXEC REVISE_TARGET(11, 400000, 'Thane target exceeds potential')
+Target 11 revised from 600000 to 400000
+
+PL/SQL procedure successfully completed.
+
+SQL> 
+SQL> SELECT * FROM SALES_TARGET WHERE Target_ID = 11;
+
+ TARGET_ID SALE TERR FY_ID   TARGET_AMOUNT ACTUAL_SALES
+---------- ---- ---- ------- ------------- ------------
+        11 S001 T002 2026-27        400000 NULL
+
+1 row selected.
+
+SQL> SELECT * FROM TARGET_REVISION;
+
+REVISION_ID  TARGET_ID OLD_TARGET NEW_TARGET REVISION_ REASON                                        APPROVED_BY
+----------- ---------- ---------- ---------- --------- --------------------------------------------- ------------
+          1         11     600000     400000 12-DEC-26 Thane target exceeds potential                PESTOMJI
+
+1 row selected.
+
+SQL> 
+SQL> ROLLBACK TO BEFORE_REVISION;
+
+Rollback complete.
+
+SQL> 
+SQL> -- After ROLLBACK: target 11 is back to 600000 and the history row is gone
+SQL> SELECT * FROM SALES_TARGET WHERE Target_ID = 11;
+
+ TARGET_ID SALE TERR FY_ID   TARGET_AMOUNT ACTUAL_SALES
+---------- ---- ---- ------- ------------- ------------
+        11 S001 T002 2026-27        600000 NULL
+
+1 row selected.
+
+SQL> SELECT * FROM TARGET_REVISION;
+
+no rows selected
+
+SQL> 
+SQL> -- T2. Examiner change: Thane potential raised from 1,000,000 to 1,300,000
+SQL> SAVEPOINT BEFORE_POTENTIAL_CHANGE;
+
+Savepoint created.
+
+SQL> 
+SQL> UPDATE TERRITORY_POTENTIAL
+  2  SET    Projected_Potential = 1300000
+  3  WHERE  Study_ID = 102 AND Territory_ID = 'T002';
+
+1 row updated.
+
+SQL> 
+SQL> -- Now only Nagpur is above potential
+SQL> SELECT T.Territory_Name, SUM(S.Target_Amount) AS Total_Target, P.Projected_Potential
+  2  FROM SALES_TARGET S
+  3  JOIN TERRITORY T           ON S.Territory_ID = T.Territory_ID
+  4  JOIN TERRITORY_POTENTIAL P ON S.Territory_ID = P.Territory_ID
+  5  WHERE S.FY_ID = '2026-27' AND P.Study_ID = 102
+  6  GROUP BY T.Territory_Name, P.Projected_Potential
+  7  HAVING SUM(S.Target_Amount) > P.Projected_Potential;
+
+TERRITORY_NA TOTAL_TARGET PROJECTED_POTENTIAL
+------------ ------------ -------------------
+Nagpur             500000              450000
+
+1 row selected.
+
+SQL> 
+SQL> ROLLBACK TO BEFORE_POTENTIAL_CHANGE;
+
+Rollback complete.
+
+SQL> 
+SQL> -- After ROLLBACK: Thane potential is 1,000,000 again
+SQL> SELECT Projected_Potential FROM TERRITORY_POTENTIAL
+  2  WHERE Study_ID = 102 AND Territory_ID = 'T002';
+
+PROJECTED_POTENTIAL
+-------------------
+            1000000
+
+1 row selected.
+
+SQL> 
+SQL> -- T3. MERGE in SQL: upload mid-year sales for 2026-27
+SQL> -- (updates rows that exist, inserts rows that do not)
+SQL> SAVEPOINT BEFORE_SALES_UPLOAD;
+
+Savepoint created.
+
+SQL> 
+SQL> MERGE INTO SALES_TARGET T
+  2  USING (SELECT 11 AS Target_ID, 'S001' AS Salesman_ID, 'T002' AS Territory_ID,
+  3                '2026-27' AS FY_ID, 600000 AS Target_Amount, 150000 AS Actual_Sales FROM DUAL
+  4         UNION ALL
+  5         SELECT 17, 'S006', 'T002', '2026-27', 100000, 20000 FROM DUAL) U
+  6  ON (T.Target_ID = U.Target_ID)
+  7  WHEN MATCHED THEN
+  8      UPDATE SET T.Actual_Sales = U.Actual_Sales
+  9  WHEN NOT MATCHED THEN
+ 10      INSERT (Target_ID, Salesman_ID, Territory_ID, FY_ID, Target_Amount, Actual_Sales)
+ 11      VALUES (U.Target_ID, U.Salesman_ID, U.Territory_ID, U.FY_ID, U.Target_Amount, U.Actual_Sales);
+
+2 rows merged.
+
+SQL> 
+SQL> SELECT * FROM SALES_TARGET WHERE Target_ID IN (11, 17);
+
+ TARGET_ID SALE TERR FY_ID   TARGET_AMOUNT ACTUAL_SALES
+---------- ---- ---- ------- ------------- ------------
+        11 S001 T002 2026-27        600000       150000
+        17 S006 T002 2026-27        100000        20000
+
+2 rows selected.
+
+SQL> 
+SQL> ROLLBACK TO BEFORE_SALES_UPLOAD;
+
+Rollback complete.
+
+SQL> 
+SQL> -- After ROLLBACK: target 11 sales are NULL again and target 17 is gone
+SQL> SELECT * FROM SALES_TARGET WHERE Target_ID IN (11, 17);
+
+ TARGET_ID SALE TERR FY_ID   TARGET_AMOUNT ACTUAL_SALES
+---------- ---- ---- ------- ------------- ------------
+        11 S001 T002 2026-27        600000 NULL
+
+1 row selected.
+
+SQL> 
+SQL> -- T4. INSERT, UPDATE and DELETE inside PL/SQL on a test salesman
+SQL> SAVEPOINT BEFORE_DML;
+
+Savepoint created.
+
+SQL> 
+SQL> BEGIN
+  2      INSERT INTO SALESMAN VALUES ('S008', 'Test Salesman', SYSDATE, 'Active');
+  3      DBMS_OUTPUT.PUT_LINE('Inserted rows: ' || SQL%ROWCOUNT);
+  4  
+  5      UPDATE SALESMAN SET Status = 'Inactive' WHERE Salesman_ID = 'S008';
+  6      DBMS_OUTPUT.PUT_LINE('Updated rows: ' || SQL%ROWCOUNT);
+  7  
+  8      DELETE FROM SALESMAN WHERE Salesman_ID = 'S008';
+  9      DBMS_OUTPUT.PUT_LINE('Deleted rows: ' || SQL%ROWCOUNT);
+ 10  END;
+ 11  /
+Inserted rows: 1
+Updated rows: 1
+Deleted rows: 1
+
+PL/SQL procedure successfully completed.
+
+SQL> 
+SQL> ROLLBACK TO BEFORE_DML;
+
+Rollback complete.
+
+SQL> 
+SQL> -- COMMIT: save the work done so far (the training rows from module 06)
+SQL> COMMIT;
+
+Commit complete.
+
+SQL> 
+SQL> SELECT COUNT(*) AS Salesmen FROM SALESMAN;
+
+  SALESMEN
+----------
+         6
+
+1 row selected.
+
+SQL> SELECT COUNT(*) AS Targets  FROM SALES_TARGET;
+
+   TARGETS
+----------
+        16
+
+1 row selected.
+
+SQL> @database/08_exceptions_and_tests.sql
+SQL> -- Module 08 - EXCEPTION HANDLING AND TEST CASES
+SQL> 
+SQL> -- PART A: EXCEPTION HANDLING
+SQL> 
+SQL> -- A1. Predefined exception NO_DATA_FOUND: salesman S999 does not exist
+SQL> DECLARE
+  2      v_name SALESMAN.Salesman_Name%TYPE;
+  3  BEGIN
+  4      SELECT Salesman_Name INTO v_name FROM SALESMAN WHERE Salesman_ID = 'S999';
+  5      DBMS_OUTPUT.PUT_LINE(v_name);
+  6  EXCEPTION
+  7      WHEN NO_DATA_FOUND THEN
+  8          DBMS_OUTPUT.PUT_LINE('NO_DATA_FOUND: Salesman S999 Not Found');
+  9  END;
+ 10  /
+NO_DATA_FOUND: Salesman S999 Not Found
+
+PL/SQL procedure successfully completed.
+
+SQL> 
+SQL> -- A2. Predefined exception ZERO_DIVIDE: target 16 has a zero target
+SQL> DECLARE
+  2      v_sales  NUMBER;
+  3      v_target NUMBER;
+  4      v_pct    NUMBER;
+  5  BEGIN
+  6      SELECT Actual_Sales, Target_Amount INTO v_sales, v_target
+  7      FROM SALES_TARGET WHERE Target_ID = 16;
+  8  
+  9      v_pct := v_sales * 100 / v_target;
+ 10      DBMS_OUTPUT.PUT_LINE('Achievement: ' || v_pct);
+ 11  EXCEPTION
+ 12      WHEN ZERO_DIVIDE THEN
+ 13          DBMS_OUTPUT.PUT_LINE('ZERO_DIVIDE: Target 16 has zero target - not evaluated');
+ 14  END;
+ 15  /
+ZERO_DIVIDE: Target 16 has zero target - not evaluated
+
+PL/SQL procedure successfully completed.
+
+SQL> 
+SQL> -- A3. Predefined exception TOO_MANY_ROWS: S001 has three targets
+SQL> DECLARE
+  2      v_target_id SALES_TARGET.Target_ID%TYPE;
+  3  BEGIN
+  4      SELECT Target_ID INTO v_target_id FROM SALES_TARGET WHERE Salesman_ID = 'S001';
+  5  EXCEPTION
+  6      WHEN TOO_MANY_ROWS THEN
+  7          DBMS_OUTPUT.PUT_LINE('TOO_MANY_ROWS: S001 has more than one target - filter by year');
+  8  END;
+  9  /
+TOO_MANY_ROWS: S001 has more than one target - filter by year
+
+PL/SQL procedure successfully completed.
+
+SQL> 
+SQL> -- A4. User-defined exception e_above_potential: Thane target vs potential
+SQL> DECLARE
+  2      v_target    NUMBER;
+  3      v_potential NUMBER;
+  4      e_above_potential EXCEPTION;
+  5  BEGIN
+  6      SELECT SUM(Target_Amount) INTO v_target
+  7      FROM SALES_TARGET WHERE Territory_ID = 'T002' AND FY_ID = '2026-27';
+  8  
+  9      SELECT Projected_Potential INTO v_potential
+ 10      FROM TERRITORY_POTENTIAL WHERE Study_ID = 102 AND Territory_ID = 'T002';
+ 11  
+ 12      IF v_target > v_potential THEN
+ 13          RAISE e_above_potential;
+ 14      END IF;
+ 15      DBMS_OUTPUT.PUT_LINE('Thane target is within potential');
+ 16  EXCEPTION
+ 17      WHEN e_above_potential THEN
+ 18          DBMS_OUTPUT.PUT_LINE('e_above_potential: Thane target ' || v_target
+ 19                               || ' is above potential ' || v_potential);
+ 20  END;
+ 21  /
+e_above_potential: Thane target 1200000 is above potential 1000000
+
+PL/SQL procedure successfully completed.
+
+SQL> 
+SQL> -- PART B: BOUNDARY TEST
+SQL> -- Expected: 99 = below target, 100 = exactly achieved, 101 = above
+SQL> SELECT ACHIEVEMENT_PCT(99000, 100000)  AS Just_Below,
+  2         ACHIEVEMENT_PCT(100000, 100000) AS Exactly_At,
+  3         ACHIEVEMENT_PCT(101000, 100000) AS Just_Above
+  4  FROM DUAL;
+
+JUST_BELOW EXACTLY_AT JUST_ABOVE
+---------- ---------- ----------
+        99        100        101
+
+1 row selected.
+
+SQL> 
+SQL> -- PART C: INVALID INPUT TESTS (errors EXPECTED)
+SQL> 
+SQL> -- C1. Duplicate primary key S001 -> expect ORA-00001 (PK_SALESMAN)
+SQL> INSERT INTO SALESMAN VALUES ('S001', 'Duplicate Salesman', SYSDATE, 'Active');
+INSERT INTO SALESMAN VALUES ('S001', 'Duplicate Salesman', SYSDATE, 'Active')
+*
+ERROR at line 1:
+ORA-00001: unique constraint (PESTOMJI.PK_SALESMAN) violated on table PESTOMJI.SALESMAN columns (SALESMAN_ID)
+ORA-03301: (ORA-00001 details) row with column values (SALESMAN_ID:'S001') already exists
+Help: https://docs.oracle.com/error-help/db/ora-00001/
+
+
+SQL> 
+SQL> -- C2. Target for unknown salesman S999 -> expect ORA-02291 (FK_ST_SALESMAN)
+SQL> INSERT INTO SALES_TARGET VALUES (99, 'S999', 'T001', '2026-27', 500000, 400000);
+INSERT INTO SALES_TARGET VALUES (99, 'S999', 'T001', '2026-27', 500000, 400000)
+*
+ERROR at line 1:
+ORA-02291: integrity constraint (PESTOMJI.FK_ST_SALESMAN) violated - parent key not found
+Help: https://docs.oracle.com/error-help/db/ora-02291/
+
+
+SQL> 
+SQL> -- C3. Negative target -> expect ORA-02290 (CK_ST_TARGET)
+SQL> INSERT INTO SALES_TARGET VALUES (99, 'S006', 'T001', '2025-26', -500000, 400000);
+INSERT INTO SALES_TARGET VALUES (99, 'S006', 'T001', '2025-26', -500000, 400000)
+*
+ERROR at line 1:
+ORA-02290: check constraint (PESTOMJI.CK_ST_TARGET) violated
+Help: https://docs.oracle.com/error-help/db/ora-02290/
+
+
+SQL> 
+SQL> -- C4. Second target for same salesman, territory and year -> expect ORA-00001 (UQ_ST_SM_TERR_FY)
+SQL> INSERT INTO SALES_TARGET VALUES (99, 'S001', 'T001', '2024-25', 500000, 400000);
+INSERT INTO SALES_TARGET VALUES (99, 'S001', 'T001', '2024-25', 500000, 400000)
+*
+ERROR at line 1:
+ORA-00001: unique constraint (PESTOMJI.UQ_ST_SM_TERR_FY) violated on table PESTOMJI.SALES_TARGET columns (SALESMAN_ID, TERRITORY_ID, FY_ID)
+ORA-03301: (ORA-00001 details) row with column values (SALESMAN_ID:'S001', TERRITORY_ID:'T001', FY_ID:'2024-25') already exists
+Help: https://docs.oracle.com/error-help/db/ora-00001/
+
+
+SQL> 
+SQL> -- C5. Delete a salesman who has targets -> expect ORA-02292 (child record found)
+SQL> DELETE FROM SALESMAN WHERE Salesman_ID = 'S001';
+DELETE FROM SALESMAN WHERE Salesman_ID = 'S001'
+*
+ERROR at line 1:
+ORA-02292: integrity constraint (PESTOMJI.FK_TR_SALESMAN) violated - child record found
+Help: https://docs.oracle.com/error-help/db/ora-02292/
+
+
+SQL> 
+SQL> -- C6. Year that ends before it starts -> expect ORA-02290 (CK_FY_DATES)
+SQL> INSERT INTO FINANCIAL_YEAR VALUES ('2027-28', DATE '2028-03-31', DATE '2027-04-01', NULL);
+INSERT INTO FINANCIAL_YEAR VALUES ('2027-28', DATE '2028-03-31', DATE '2027-04-01', NULL)
+*
+ERROR at line 1:
+ORA-02290: check constraint (PESTOMJI.CK_FY_DATES) violated
+Help: https://docs.oracle.com/error-help/db/ora-02290/
+
+
+SQL> 
+SQL> -- C7. Invalid date 31-Feb -> expect ORA-01839
+SQL> SELECT TO_DATE('31-02-2026', 'DD-MM-YYYY') FROM DUAL;
+SELECT TO_DATE('31-02-2026', 'DD-MM-YYYY') FROM DUAL
+               *
+ERROR at line 1:
+ORA-01839: date not valid for month specified
+Help: https://docs.oracle.com/error-help/db/ora-01839/
+
+
+SQL> 
+SQL> -- C8. Missing salesman name (NULL) -> expect ORA-01400
+SQL> INSERT INTO SALESMAN VALUES ('S009', NULL, SYSDATE, 'Active');
+INSERT INTO SALESMAN VALUES ('S009', NULL, SYSDATE, 'Active')
+                                     *
+ERROR at line 1:
+ORA-01400: cannot insert NULL into ("PESTOMJI"."SALESMAN"."SALESMAN_NAME")
+Help: https://docs.oracle.com/error-help/db/ora-01400/
+
+
+SQL> 
+SQL> -- C9. Invalid status 'Retired' -> expect ORA-02290 (CK_SALESMAN_STATUS)
+SQL> INSERT INTO SALESMAN VALUES ('S009', 'Test Person', SYSDATE, 'Retired');
+INSERT INTO SALESMAN VALUES ('S009', 'Test Person', SYSDATE, 'Retired')
+*
+ERROR at line 1:
+ORA-02290: check constraint (PESTOMJI.CK_SALESMAN_STATUS) violated
+Help: https://docs.oracle.com/error-help/db/ora-02290/
+
+
+SQL> 
+SQL> -- C10. REVISE_TARGET with negative value -> expect ORA-20001
+SQL> EXEC REVISE_TARGET(11, -5000)
+BEGIN REVISE_TARGET(11, -5000); END;
+
+*
+ERROR at line 1:
+ORA-20001: Invalid Target: cannot be NULL or negative
+ORA-06512: at "PESTOMJI.REVISE_TARGET", line 13
+ORA-06512: at line 1
+
+
+SQL> 
+SQL> -- C11. REVISE_TARGET with unknown target ID -> expect ORA-20002
+SQL> EXEC REVISE_TARGET(999, 500000)
+BEGIN REVISE_TARGET(999, 500000); END;
+
+*
+ERROR at line 1:
+ORA-20002: Target ID 999 Not Found
+ORA-06512: at "PESTOMJI.REVISE_TARGET", line 41
+ORA-06512: at line 1
+
+
+SQL> 
+SQL> -- C12. REVISE_TARGET on closed year 2025-26 -> expect ORA-20003
+SQL> EXEC REVISE_TARGET(6, 450000)
+BEGIN REVISE_TARGET(6, 450000); END;
+
+*
+ERROR at line 1:
+ORA-20003: Year of target 6 is closed - revision not allowed
+ORA-06512: at "PESTOMJI.REVISE_TARGET", line 43
+ORA-06512: at line 1
+
+
+SQL> 
+SQL> -- C13. Overlapping assignment for S002 -> expect ORA-20004 (trigger)
+SQL> INSERT INTO TERRITORY_ASSIGNMENT VALUES (8, 'S002', 'T003', DATE '2025-01-01', NULL);
+INSERT INTO TERRITORY_ASSIGNMENT VALUES (8, 'S002', 'T003', DATE '2025-01-01', NULL)
+            *
+ERROR at line 1:
+ORA-20004: Overlapping territory assignment for the same salesman
+ORA-06512: at "PESTOMJI.TRG_ASSIGNMENT_OVERLAP", line 13
+ORA-04088: error during execution of trigger 'PESTOMJI.TRG_ASSIGNMENT_OVERLAP'
+
+
+SQL> 
+SQL> -- Failed statements change nothing - the counts are the same as before
+SQL> SELECT COUNT(*) AS Salesmen    FROM SALESMAN;
+
+  SALESMEN
+----------
+         6
+
+1 row selected.
+
+SQL> SELECT COUNT(*) AS Targets     FROM SALES_TARGET;
+
+   TARGETS
+----------
+        16
+
+1 row selected.
+
+SQL> SELECT COUNT(*) AS Assignments FROM TERRITORY_ASSIGNMENT;
+
+ASSIGNMENTS
+-----------
+          7
+
+1 row selected.
+
+SQL> SELECT COUNT(*) AS Revisions   FROM TARGET_REVISION;
+
+ REVISIONS
+----------
+         0
+
+1 row selected.
+
+SQL> @database/09_ddl_demo.sql
+SQL> -- Module 09 - DDL DEMO ON A TEST COPY ONLY
+SQL> 
+SQL> CREATE TABLE SALES_TARGET_TEST AS SELECT * FROM SALES_TARGET;
+
+Table created.
+
+SQL> SELECT COUNT(*) AS Test_Rows FROM SALES_TARGET_TEST;
+
+ TEST_ROWS
+----------
+        16
+
+1 row selected.
+
+SQL> 
+SQL> ALTER TABLE SALES_TARGET_TEST ADD (Remarks VARCHAR2(50));
+
+Table altered.
+
+SQL> ALTER TABLE SALES_TARGET_TEST MODIFY (Remarks VARCHAR2(100));
+
+Table altered.
+
+SQL> DESC SALES_TARGET_TEST
+ Name                                                                                                              Null?    Type
+ ----------------------------------------------------------------------------------------------------------------- -------- ----------------------------------------------------------------------------
+ TARGET_ID                                                                                                                  NUMBER(8)
+ SALESMAN_ID                                                                                                       NOT NULL CHAR(4)
+ TERRITORY_ID                                                                                                      NOT NULL CHAR(4)
+ FY_ID                                                                                                             NOT NULL VARCHAR2(7)
+ TARGET_AMOUNT                                                                                                     NOT NULL NUMBER(12,2)
+ ACTUAL_SALES                                                                                                               NUMBER(12,2)
+ REMARKS                                                                                                                    VARCHAR2(100)
+
+SQL> ALTER TABLE SALES_TARGET_TEST DROP COLUMN Remarks;
+
+Table altered.
+
+SQL> 
+SQL> ALTER TABLE SALES_TARGET_TEST ADD CONSTRAINT CK_TEST_TARGET CHECK (Target_Amount >= 0);
+
+Table altered.
+
+SQL> ALTER TABLE SALES_TARGET_TEST DISABLE CONSTRAINT CK_TEST_TARGET;
+
+Table altered.
+
+SQL> SELECT CONSTRAINT_NAME, STATUS FROM USER_CONSTRAINTS WHERE CONSTRAINT_NAME = 'CK_TEST_TARGET';
+
+CONSTRAINT_NAME      STATUS
+-------------------- ----------------
+CK_TEST_TARGET       DISABLED
+
+1 row selected.
+
+SQL> 
+SQL> -- While disabled, a wrong (negative) row is allowed in
+SQL> INSERT INTO SALES_TARGET_TEST VALUES (100, 'S001', 'T001', '2026-27', -1000, NULL);
+
+1 row created.
+
+SQL> 
+SQL> -- ENABLE fails because the wrong row exists -> expect ORA-02293
+SQL> ALTER TABLE SALES_TARGET_TEST ENABLE CONSTRAINT CK_TEST_TARGET;
+ALTER TABLE SALES_TARGET_TEST ENABLE CONSTRAINT CK_TEST_TARGET
+                                                *
+ERROR at line 1:
+ORA-02293: cannot validate (PESTOMJI.CK_TEST_TARGET) - check constraint violated
+Help: https://docs.oracle.com/error-help/db/ora-02293/
+
+
+SQL> 
+SQL> -- Remove the wrong row, then ENABLE works
+SQL> DELETE FROM SALES_TARGET_TEST WHERE Target_ID = 100;
+
+1 row deleted.
+
+SQL> ALTER TABLE SALES_TARGET_TEST ENABLE CONSTRAINT CK_TEST_TARGET;
+
+Table altered.
+
+SQL> SELECT CONSTRAINT_NAME, STATUS FROM USER_CONSTRAINTS WHERE CONSTRAINT_NAME = 'CK_TEST_TARGET';
+
+CONSTRAINT_NAME      STATUS
+-------------------- ----------------
+CK_TEST_TARGET       ENABLED
+
+1 row selected.
+
+SQL> 
+SQL> ALTER TABLE SALES_TARGET_TEST DROP CONSTRAINT CK_TEST_TARGET;
+
+Table altered.
+
+SQL> 
+SQL> RENAME SALES_TARGET_TEST TO SALES_TARGET_BACKUP;
+
+Table renamed.
+
+SQL> 
+SQL> TRUNCATE TABLE SALES_TARGET_BACKUP;
+
+Table truncated.
+
+SQL> SELECT COUNT(*) AS Backup_Rows FROM SALES_TARGET_BACKUP;
+
+BACKUP_ROWS
+-----------
+          0
+
+1 row selected.
+
+SQL> 
+SQL> DROP TABLE SALES_TARGET_BACKUP PURGE;
+
+Table dropped.
+
+SQL> @database/10_verify.sql
+SQL> -- Module 10 - VERIFY: data dictionary check and final data
+SQL> 
+SQL> -- Project objects and their status (all should be VALID)
+SQL> SELECT OBJECT_NAME, OBJECT_TYPE, STATUS
+  2  FROM USER_OBJECTS
+  3  WHERE OBJECT_TYPE IN ('TABLE', 'VIEW', 'SEQUENCE', 'INDEX', 'SYNONYM',
+  4                        'FUNCTION', 'PROCEDURE', 'TRIGGER', 'PACKAGE', 'PACKAGE BODY')
+  5  AND OBJECT_NAME NOT LIKE 'SYS%'
+  6  ORDER BY OBJECT_TYPE, OBJECT_NAME;
+
+OBJECT_NAME               OBJECT_TYPE    STATUS
+------------------------- -------------- ----------------
+ACHIEVEMENT_PCT           FUNCTION       VALID
+IDX_TARGET_YEAR           INDEX          VALID
+PK_ASSIGNMENT             INDEX          VALID
+PK_FY                     INDEX          VALID
+PK_POTENTIAL              INDEX          VALID
+PK_REVISION               INDEX          VALID
+PK_SALESMAN               INDEX          VALID
+PK_SALES_TARGET           INDEX          VALID
+PK_STUDY                  INDEX          VALID
+PK_TERRITORY              INDEX          VALID
+PK_TRAINING               INDEX          VALID
+UQ_STUDY_FY               INDEX          VALID
+UQ_ST_SM_TERR_FY          INDEX          VALID
+UQ_TERRITORY_NAME         INDEX          VALID
+UQ_TR_SM_FY               INDEX          VALID
+SALES_PKG                 PACKAGE        VALID
+SALES_PKG                 PACKAGE BODY   VALID
+REVISE_TARGET             PROCEDURE      VALID
+REVISION_SEQ              SEQUENCE       VALID
+TRAINING_SEQ              SEQUENCE       VALID
+PERFORMANCE_REPORT        SYNONYM        VALID
+FINANCIAL_YEAR            TABLE          VALID
+RESEARCH_STUDY            TABLE          VALID
+SALESMAN                  TABLE          VALID
+SALES_TARGET              TABLE          VALID
+TARGET_REVISION           TABLE          VALID
+TERRITORY                 TABLE          VALID
+TERRITORY_ASSIGNMENT      TABLE          VALID
+TERRITORY_POTENTIAL       TABLE          VALID
+TRAINING_RECOMMENDATION   TABLE          VALID
+TRG_ASSIGNMENT_OVERLAP    TRIGGER        VALID
+TRG_TARGET_CHANGE         TRIGGER        VALID
+V_PERFORMANCE             VIEW           VALID
+V_TRAINING                VIEW           VALID
+
+34 rows selected.
+
+SQL> 
+SQL> -- Triggers
+SQL> SELECT TRIGGER_NAME, TRIGGER_TYPE, TRIGGERING_EVENT, STATUS FROM USER_TRIGGERS;
+
+TRIGGER_NAME             TRIGGER_TYPE
+------------------------ ----------------
+TRIGGERING_EVENT
+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+STATUS
+----------------
+TRG_ASSIGNMENT_OVERLAP   AFTER STATEMENT
+INSERT OR UPDATE
+ENABLED
+
+TRG_TARGET_CHANGE        AFTER EACH ROW
+UPDATE
+ENABLED
+
+
+2 rows selected.
+
+SQL> 
+SQL> -- Compilation errors (expect no rows)
+SQL> SELECT NAME, TYPE, LINE, TEXT FROM USER_ERRORS;
+
+no rows selected
+
+SQL> 
+SQL> -- Final data
+SQL> SELECT * FROM SALES_TARGET ORDER BY Target_ID;
+
+ TARGET_ID SALE TERR FY_ID   TARGET_AMOUNT ACTUAL_SALES
+---------- ---- ---- ------- ------------- ------------
+         1 S001 T001 2024-25        500000       450000
+         2 S002 T002 2024-25        500000       500000
+         3 S003 T003 2024-25        500000       400000
+         4 S004 T004 2024-25        500000       450000
+         5 S005 T005 2024-25        300000       200000
+         6 S001 T001 2025-26        500000       400000
+         7 S002 T002 2025-26        500000       550000
+         8 S003 T003 2025-26        500000       400000
+         9 S004 T004 2025-26        500000       500000
+        10 S005 T005 2025-26        400000       310000
+        11 S001 T002 2026-27        600000 NULL
+        12 S002 T002 2026-27        600000       300000
+        13 S003 T003 2026-27        450000            0
+        14 S004 T004 2026-27        600000       250000
+        15 S005 T005 2026-27        500000 NULL
+        16 S006 T001 2026-27             0            0
+
+16 rows selected.
+
+SQL> SELECT * FROM TARGET_REVISION;
+
+no rows selected
+
+SQL> SELECT * FROM TRAINING_RECOMMENDATION;
+
+TRAINING_ID SALE FY_ID   REASON                                        PROGRAM_NAME       STATUS
+----------- ---- ------- --------------------------------------------- ------------------ ----------------
+          1 S001 2026-27 Missed 2025-26 target; higher 2026-27 target  Sales Improvement  Pending
+          2 S005 2026-27 Missed 2025-26 target; higher 2026-27 target  Sales Improvement  Pending
+
+2 rows selected.
+
+SQL> 
+SQL> SPOOL OFF
